@@ -272,11 +272,9 @@ ColumnLayout {
                         }
                     }
 
-                    QQC2.ProgressBar {
+                    LazyProgressBar {
                         Layout.fillWidth: true
-                        visible: row.modelData.state === "downloading"
-                        from: 0
-                        to: 100
+                        shown: card.visible && row.modelData.state === "downloading"   // the Settings page is kept hidden
                         value: row.modelData.progress
                     }
                 }

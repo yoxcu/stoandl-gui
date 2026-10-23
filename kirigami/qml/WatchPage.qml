@@ -514,12 +514,11 @@ Kirigami.ScrollablePage {
                         text: page.fwPhaseLabel()
                         wrapMode: Text.WordWrap   // the recovery-downgrade line is long on a phone
                     }
-                    QQC2.ProgressBar {
+                    LazyProgressBar {
                         Layout.fillWidth: true
                         Layout.topMargin: Kirigami.Units.smallSpacing
                         Layout.preferredHeight: Kirigami.Units.gridUnit * 0.75
-                        from: 0
-                        to: 100
+                        shown: StoandlClient.daemonUp && page.fwBusy && page.visible   // as the card; the page is kept hidden in tabPark
                         value: page.fwPercent < 0 ? 0 : page.fwPercent
                         indeterminate: page.fwPercent < 0
                     }

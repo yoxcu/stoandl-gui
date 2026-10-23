@@ -385,7 +385,17 @@ list; the mock prints each check as `mock: CheckFirmware #n`, so a smoke log sho
   `WatchCardPreview` (the Alerts page and the per-app dialog): it depicts the watch's own notification
   card — white, black text, a banner in the app's colour — so it looks the same in either theme. Its
   `lines` is the GUI's only copy of the daemon's app-name rule (`watchFields()`).
-- Row actions are **inline** (trailing buttons in the delegate), **not kebabs**.
+- Row actions are **inline** (trailing buttons in the delegate), **not kebabs**. Switching watches is
+  one of them: the daemon follows no wrist, so each known, disconnected watch's row has Connect
+  (`Connect(name)`, which moves the daemon's one connect goal to it).
+- **Never keep a `QQC2.ProgressBar` instantiated while it is hidden: use `LazyProgressBar { shown: … }`.**
+  Breeze's bar (qqc2-breeze-style 6.7, Plasma Mobile's style) runs its indeterminate `NumberAnimation`
+  in every instance, invisible or determinate too, so one hidden bar on a kept page kept the GUI drawing
+  frames (on a timer when minimised): 2–9 % CPU on the OnePlus 6. `LazyProgressBar` is a Loader that
+  builds the bar only while `shown` (and hides with it, so a Layout gives it no margins). Put the
+  container's visibility in `shown` too (`page.visible`, `dialog.visible`): a kept tab page waits
+  hidden in tabPark and a closed dialog stays built, so the operation alone isn't enough. Gate any other
+  always-running animation the same way (`BusyIndicator { running: visible }` is already gated).
 
 ## Status kinds
 ok · error · notready · notfound · ambiguous · pending · timeout · inprogress · reboot · failed ·

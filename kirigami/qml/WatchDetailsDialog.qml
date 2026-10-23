@@ -301,14 +301,12 @@ Kirigami.Dialog {
             }
 
             // Live install progress (the daemon can take up to ~3 min); mirrors the firmware banner.
-            QQC2.ProgressBar {
-                visible: dialog.langBusy
+            LazyProgressBar {
+                shown: dialog.visible && dialog.langBusy   // the dialog is kept after it closes
                 Layout.fillWidth: true
                 Layout.leftMargin: Kirigami.Units.largeSpacing
                 Layout.rightMargin: Kirigami.Units.largeSpacing
                 Layout.bottomMargin: Kirigami.Units.largeSpacing
-                from: 0
-                to: 100
                 value: dialog.langPercent < 0 ? 0 : dialog.langPercent
                 indeterminate: dialog.langPercent < 0
             }

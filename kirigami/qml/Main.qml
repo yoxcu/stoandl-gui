@@ -262,16 +262,17 @@ Kirigami.ApplicationWindow {
     }
 
     // One thin bar along the top while someone waits on the daemon: a run() or fetch() in flight, or a
-    // watch task this GUI started. Only after a moment, so a quick answer doesn't flash it.
-    QQC2.ProgressBar {
+    // watch task this GUI started. Only after a moment, so a quick answer doesn't flash it. Built only
+    // while it shows (LazyProgressBar: a hidden Breeze bar keeps animating).
+    LazyProgressBar {
         id: busyBar
         readonly property bool waiting: StoandlClient.userCallsInFlight > 0 || Object.keys(StoandlClient.tasks).length > 0
         z: 1000
         anchors { top: parent.top; left: parent.left; right: parent.right }
         height: Kirigami.Units.smallSpacing
         indeterminate: true
-        visible: waiting && busyDelay.elapsed
-        Accessible.name: "Waiting for stoandl"
+        shown: waiting && busyDelay.elapsed
+        accessibleName: "Waiting for stoandl"
         Timer {
             id: busyDelay
             property bool elapsed: false
