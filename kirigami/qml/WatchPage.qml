@@ -111,19 +111,19 @@ Kirigami.ScrollablePage {
     function startLoads() {
         if (page.loadsStarted)
             return;
-        page.loadsStarted = true;
-        // 20 s safety-net poll runs only while this tab shows (live updates arrive via the
-        // WatchesChanged signal; this is the BluetoothStatus carrier + missed-signal fallback).
-        StoandlClient.startWatchPoll();
+        page.loadsStarted = true;   // starts the poll (pollWanted), which reads at once
+        if (!page.pollWanted)       // a window that isn't in front yet still gets its first list
+            StoandlClient.refreshWatches();
     }
 
-    // The page is kept while another tab shows (Main.qml): the poll stops when it goes and restarts,
-    // with an immediate refresh, when Main brings it back. A page pushed over it keeps it visible.
-    onVisibleChanged: if (!page.visible) StoandlClient.stopWatchPoll()
-    function refreshOnShow() {
-        if (page.loadsStarted)
-            StoandlClient.startWatchPoll();
-    }
+    // The 20 s safety-net poll (live updates arrive via the WatchesChanged signal; this is the
+    // BluetoothStatus carrier + missed-signal fallback) runs only while this tab shows in a window in
+    // front. The page is kept while another tab shows (Main.qml), and a page pushed over it, a minimised
+    // window or one behind another app keep it visible, hence the application state. Each start reads at
+    // once, so a tab or window coming back catches up.
+    readonly property bool pollWanted: page.loadsStarted && page.visible
+                                       && Qt.application.state === Qt.ApplicationActive
+    onPollWantedChanged: pollWanted ? StoandlClient.startWatchPoll() : StoandlClient.stopWatchPoll()
 
     // The only firmware-check trigger. The key is the name:state of every watch: a watch that connects,
     // reboots after a flash or comes up in recovery gets a fresh CheckFirmware, so the update banner
@@ -199,8 +199,8 @@ Kirigami.ScrollablePage {
         return "Working…";
     }
 
-    // The watch list (and the firmware check a changed one starts) follows only while this tab shows;
-    // refreshOnShow() catches up.
+    // The watch list (and the firmware check a changed one starts) follows only while this tab shows,
+    // in front or not; the poll's restart catches up when the tab comes back.
     Connections {
         target: StoandlClient
         enabled: page.visible

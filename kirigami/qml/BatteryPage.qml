@@ -119,8 +119,10 @@ Kirigami.ScrollablePage {
         return Qt.hsla(hue, 0.55, dark ? 0.62 : 0.46, 1.0);
     }
 
+    // Hidden only on its way out (popped, waiting to be destroyed): no reload for a page nobody sees.
     Connections {
         target: StoandlClient
+        enabled: page.visible
         function onWatchesChanged(rows) { page.watchRows = rows; page.reload(); } // battery change pokes WatchesChanged
         function onDaemonUpChanged() { if (StoandlClient.daemonUp) page.reload(); }
     }

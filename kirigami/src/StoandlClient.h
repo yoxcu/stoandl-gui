@@ -496,7 +496,8 @@ private:
     void         runSystemctl(const QStringList &args,
                               const std::function<void(bool ok, const QString &message, const QString &out)> &done);
     // Ask systemd why the daemon isn't running (m_serviceState), unless it is up or starting; again every
-    // PROBE_INTERVAL_MS while it stays down, and once more shortly after it went.
+    // PROBE_INTERVAL_MS while it stays down and the window is in front (once on coming back), and once
+    // more shortly after it went.
     void         probeService();
     void         setInstanceUp(bool up);
     void         setMutedUntil(qint64 epochSeconds);

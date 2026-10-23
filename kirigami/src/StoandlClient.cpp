@@ -261,17 +261,30 @@ StoandlClient::StoandlClient(QObject *parent)
     m_muteEndTimer->setSingleShot(true);
     connect(m_muteEndTimer, &QTimer::timeout, this, [this] { setMutedUntil(m_mutedUntil); });
     // Back in front: a mute that ended meanwhile goes, and one set elsewhere (the CLI) shows. No signal
-    // carries the global mute, so it is read again (also on every watch-list refresh).
+    // carries the global mute, so it is read again (also on every watch-list refresh). A daemon still down
+    // is probed again at once (the probe timer stops in the background).
     if (qGuiApp) {
         connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState st) {
-            if (st == Qt::ApplicationActive)
-                refreshMuteAll();
+            if (st != Qt::ApplicationActive)
+                return;
+            refreshMuteAll();
+            if (!m_daemonUp && !m_instanceUp && !m_probeTimer->isActive()
+                && m_serviceState != QLatin1String("nosystemd"))
+                probeService();
         });
     }
 
+    // The 10 s systemctl probe only runs while the window is in front: in the background nobody reads
+    // daemonState, and coming back probes once (above).
     m_probeTimer = new QTimer(this);
     m_probeTimer->setInterval(PROBE_INTERVAL_MS);
-    connect(m_probeTimer, &QTimer::timeout, this, &StoandlClient::probeService);
+    connect(m_probeTimer, &QTimer::timeout, this, [this] {
+        if (qGuiApp && qGuiApp->applicationState() != Qt::ApplicationActive) {
+            m_probeTimer->stop();
+            return;
+        }
+        probeService();
+    });
 
     m_taskTimer = new QTimer(this);
     m_taskTimer->setInterval(TASK_POLL_MS);

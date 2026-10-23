@@ -35,8 +35,11 @@ front-end used to ship alongside; it was retired on 2026-10-15.)
   destroying it, so a hidden tab page waits, invisible, in `tabPark`. A page that comes back gets its
   optional `refreshOnShow()` after the frame that shows it (500 ms timer fallback); handlers that only
   matter while a tab shows (`onDaemonUpChanged` reloads, WatchPage's `onWatchesChanged`) are
-  `enabled: page.visible`. `visible` stays true while a sub-page is pushed over the tab, so the
-  WatchPage's 20 s poll stops when its tab goes and restarts in `refreshOnShow()`. Pushed sub-pages are
+  `enabled: page.visible`. `visible` stays true while a sub-page is pushed over the tab and while the
+  window is minimised or behind another app, so the WatchPage's 20 s poll follows one binding, `pollWanted` (loads started,
+  `page.visible` and `Qt.application.state === Qt.ApplicationActive`): it stops when its tab goes or the
+  window leaves the front and restarts, reading at once, when they come back. (Its `onWatchesChanged`
+  stays live in the background, so a window beside the focused one stays current.) Pushed sub-pages are
   still created from Components and destroyed when popped. A kept page no longer starts from a fresh
   read, so a control whose bound value its own clicks overwrite (a `FormSwitchDelegate`'s `checked`, see
   below) follows its value from a handler, not a binding (the settings rows' `Connections`).
@@ -76,8 +79,8 @@ front-end used to ship alongside; it was retired on 2026-10-15.)
   is named in `readErrors` (read name → why), which `ReadErrorMessage` shows so a page doesn't pass it
   off as an empty list. `daemonState` (up / starting / flatpak / nosystemd / notinstalled / startlimit /
   failed / stopped, the last four from `systemctl --user show stoandl`, asked again 1.5 s after a name
-  goes and every 10 s while the daemon stays down) words `DaemonPlaceholder`. The Flatpak manifest
-  grants `--talk-name` for both the public and the `.Instance` name (each is exact).
+  goes and every 10 s while the daemon stays down and the window is in front, once on coming back)
+  words `DaemonPlaceholder`. The Flatpak manifest grants `--talk-name` for both the public and the `.Instance` name (each is exact).
 - **Cached reads.** A `readSpec()` row marked `cached` is answered from `StoandlClient` for the daemon
   running now (through `read()` and `fetch()` alike): the config schema and `NotifStyleChoices`. All are
   dropped when the daemon goes or comes; the schema also on every `ConfigChanged` and when a
