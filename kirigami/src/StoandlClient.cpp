@@ -2530,6 +2530,7 @@ void StoandlClient::onLockerChanged()
 void StoandlClient::onCalendarsChanged()
 {
     qCDebug(lcStoandl) << "signal CalendarsChanged → refreshCalendars()";
+    dropCache(QStringLiteral("configSchema"));  // calendar.todos offers the lists the sync found
     refreshCalendars(); // emits calendarsChanged once the async sync added/dropped calendars
 }
 

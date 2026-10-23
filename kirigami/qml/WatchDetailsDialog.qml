@@ -78,6 +78,7 @@ Kirigami.Dialog {
             if (kind === "success") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Language pack installed"); dialog.loadLanguages(); }
             else if (kind === "failed") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Language install failed: " + detail); }
             else if (kind === "disconnected") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Watch disconnected during install"); }
+            else if (kind === "timeout") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Language install timed out"); }
             else if (kind !== "idle" && kind !== "notready") { dialog.langBusy = true; dialog.langPercent = percent; }
         }
     }

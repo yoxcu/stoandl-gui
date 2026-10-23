@@ -331,7 +331,24 @@ Kirigami.ScrollablePage {
             mutedChip.triggered();
             applicationWindow().smokeWhenIdle(function () {
                 console.log("stoandl-smoke: watch chips after Resume shown=" + notifChips.visible);
+                page.smokeSwitchWatch();
             });
+        });
+    }
+
+    // Switching watches is a manual Connect (a known watch's row): to another known watch and back (mock only,
+    // like the chips).
+    function smokeSwitchWatch() {
+        var was = page.connectedWatch ? page.connectedWatch.name : "";
+        var other = page.watches.filter(function (w) { return w.state === "disconnected"; })[0];
+        if (!other)
+            return;
+        page.connectTo(other.name);
+        applicationWindow().smokeWhenIdle(function () {
+            console.log("stoandl-smoke: switch watch to '" + other.name + "' connected='"
+                        + (page.connectedWatch ? page.connectedWatch.name : "") + "'");
+            if (was !== "")
+                page.connectTo(was);
         });
     }
 

@@ -317,7 +317,8 @@ details dialog and logs its firmware state, forces a re-check, runs Sync now and
 (whose preview Main.qml opens and closes) (all only with a watch connected), hands the pairing dialog the
 daemon's search states (the bare `pending:`, a pause note, a timeout's hint and Retry) and (mock only)
 opens it with Bluetooth Classic off, pushes `BatteryPage` even with no watch connected, walks
-Disconnect → Connect and (mock only) the mute chip's Resume; with the daemon down the tick logs
+Disconnect → Connect and (mock only) the mute chip's Resume and a switch to the other known watch with
+its row's Connect and back (`stoandl-smoke: switch watch to …`); with the daemon down the tick logs
 `daemonState` and presses "Start daemon". The
 Quiet Time round trip writes the watch's own window back afterwards (the hook also runs against a real
 daemon). With `STOANDL_SMOKE_FLASH=1` the `WatchPage` hook also flashes a `.pbz` that doesn't exist, as

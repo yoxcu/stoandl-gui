@@ -272,7 +272,8 @@ public:
     // --- typed wrappers: Daemon config (Settings -> Advanced) — HOOK #10 ---
     // GetConfigSchema() -> [{key,type,label,options[],desc,group,restart,min,max,unit,placeholder,page,help,
     // requires[{key,negate,value}],default,egress}]. Cached per daemon (fetch() too): dropped when the
-    // daemon goes or comes, on ConfigChanged and when voiceModels() sees the installed set change.
+    // daemon goes or comes, on ConfigChanged and CalendarsChanged (calendar.todos lists the calendars
+    // found), and when voiceModels() sees the installed set change.
     Q_INVOKABLE QVariantList configSchema();
     Q_INVOKABLE QVariantMap  getConfig();                // GetConfig() -> {key:value, ...}
     Q_INVOKABLE QVariantMap  setConfig(const QString &key, const QString &value); // SetConfig(s,s)

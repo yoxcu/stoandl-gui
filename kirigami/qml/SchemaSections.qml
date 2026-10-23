@@ -374,6 +374,8 @@ ColumnLayout {
         function onDaemonUpChanged() { if (StoandlClient.daemonUp) page.reload(); }
         // Any client (or the daemon) wrote a key: re-read once the burst is over (an edit here sends one too).
         function onConfigChanged(key) { configChangedTimer.restart(); }
+        // A sync found other calendars: the to-do list's options changed.
+        function onCalendarsChanged(rows) { if (page.cfgFields["calendar.todos"]) configChangedTimer.restart(); }
     }
     Timer {
         id: configChangedTimer
