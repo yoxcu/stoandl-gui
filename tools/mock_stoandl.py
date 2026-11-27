@@ -2643,10 +2643,10 @@ class MockStoandl(dbus.service.Object):
         if self._connected_name() is None:
             return "notready:"
         # MOCK_DEV_ERROR=<msg>: the server fails to bind (port 9000 taken). Like the daemon, the start
-        # still answers ok (the bind comes after it) and DevConnectionStatus reports the error.
+        # answers once the bind is done: error:<msg>, which DevConnectionStatus keeps until a start or stop.
         self.dev_error = os.environ.get("MOCK_DEV_ERROR", "")
         self.dev_active = not self.dev_error
-        return "ok:9000"
+        return f"error:{self.dev_error}" if self.dev_error else "ok:9000"
 
     @dbus.service.method(IFACE, in_signature="", out_signature="s")
     def StopDevConnection(self):

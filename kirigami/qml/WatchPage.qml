@@ -313,13 +313,14 @@ Kirigami.ScrollablePage {
                 applicationWindow().smokeWhenIdle(function () {
                     dd.openFor();
                     applicationWindow().smokeWhenIdle(function () {
-                        dd.smokeDevConnection();
-                        dd.close();
-                        // The language view's slots, switches and removal (MOCK_LANG; a no-op beyond a log line on one pack).
-                        dd.openFor();
-                        applicationWindow().smokeWhenIdle(function () {
-                            dd.smokeLanguages();
-                            applicationWindow().smokeWhenIdle(function () { dd.close(); });
+                        dd.smokeDevConnection(function () {
+                            dd.close();
+                            // The language view's slots, switches and removal (MOCK_LANG; a no-op beyond a log line on one pack).
+                            dd.openFor();
+                            applicationWindow().smokeWhenIdle(function () {
+                                dd.smokeLanguages();
+                                applicationWindow().smokeWhenIdle(function () { dd.close(); });
+                            });
                         });
                     });
                 });

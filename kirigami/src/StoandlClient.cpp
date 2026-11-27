@@ -1427,15 +1427,6 @@ QVariantMap StoandlClient::musicStatus()
     return read(QStringLiteral("musicStatus")).toMap();
 }
 
-QVariantMap StoandlClient::startDevConnection()
-{
-    const Status s = callStatus(QStringLiteral("StartDevConnection"));
-    QVariantMap m = statusMap(s);
-    if (s.kind == QStringLiteral("ok"))
-        m[QStringLiteral("port")] = s.tail;   // e.g. "9000"
-    return m;
-}
-
 QVariantMap StoandlClient::stopDevConnection() { return statusMap(callStatus(QStringLiteral("StopDevConnection"))); }
 
 namespace {
@@ -3074,6 +3065,8 @@ const ReadSpec *readSpec(const QString &name)
         { QStringLiteral("updateFirmware"),   { "UpdateFirmware",    nullptr,  "",   nullptr,  statusVariant, SLOW_CALL_TIMEOUT_MS } },
         { QStringLiteral("launchApp"),        { "LaunchApp",         nullptr,  "s",  nullptr,  statusVariant, SLOW_CALL_TIMEOUT_MS } },
         { QStringLiteral("ping"),             { "Ping",              nullptr,  "",   nullptr,  statusVariant, SLOW_CALL_TIMEOUT_MS } },
+        // Answered once the server listens or its bind failed (a cold start loads Ktor first).
+        { QStringLiteral("startDevConnection"), { "StartDevConnection", nullptr, "", nullptr,  statusVariant } },
         { QStringLiteral("transcribe"),       { "Transcribe",        nullptr,  "s",  nullptr,  statusVariant, SLOW_CALL_TIMEOUT_MS } },
         // Language packs: each asks the watch first (its slots, up to 15 s). afterRead() starts the install poll.
         { QStringLiteral("installLanguage"),  { "InstallLanguage",   nullptr,  "s",  nullptr,  statusVariant, SLOW_CALL_TIMEOUT_MS } },

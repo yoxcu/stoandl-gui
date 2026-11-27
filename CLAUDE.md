@@ -394,8 +394,8 @@ Quiet Time schedules replace the four `dndWeek*` rows, which SetWatchPref then r
 `v4.42.0` the Health profile's SpO2 rows carry `needs PebbleOS 4.42`, so the page locks them, and below
 `v4.39.0` it refuses the 5-minute heart-rate interval. ListWatches and the firmware update keep their 4.4.2 →
 4.4.3 walk, the heartbeat record its v4.47.3 layout), `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`) and
-`MOCK_DEV_ERROR=<msg>` (the developer connection's bind fails: StartDevConnection still answers `ok:9000`,
-DevConnectionStatus then `error:<msg>`, as on the daemon with port 9000 taken) and `MOCK_LANG=multi|single`
+`MOCK_DEV_ERROR=<msg>` (the developer connection's bind fails: StartDevConnection answers `error:<msg>` and
+DevConnectionStatus keeps it, as on the daemon with port 9000 taken) and `MOCK_LANG=multi|single`
 (firmware that keeps several language packs or one; multi by default from `MOCK_FW` `v4.42.0`: four slots in use,
 one fonts-only, so LanguagePacks/UseLanguage/RemoveLanguage answer with the daemon's texts and an install is
 refused until one is removed; single answers them `unavailable:`; the catalog's `pebbleos` row is listed only

@@ -154,7 +154,8 @@ public:
     // launchApp(id), syncWeather(), syncCalendar(), syncHealth() -> {kind,ok,tail};
     // searchWeatherPlace(query) -> {kind,ok,tail,places:[{name,lat,lon,region,country}]};
     // updateFirmware() -> {kind,ok,tail}, and on ok the firmware poll starts; installLanguage(query),
-    // useLanguage(pack), removeLanguage(pack) -> {kind,ok,tail} (below).
+    // useLanguage(pack), removeLanguage(pack) -> {kind,ok,tail} (below); startDevConnection() ->
+    // {kind,ok,tail} (the daemon answers once the developer server listens or its bind failed).
     Q_INVOKABLE void run(QObject *owner, const QVariantList &call, const QJSValue &callback);
 
     // --- typed wrappers: Watch screen --------------------------------------
@@ -181,7 +182,6 @@ public:
     // Watch-details dialog (§4d). WatchDetails() -> structured identity (HOOK).
     Q_INVOKABLE QVariantMap  watchDetails();             // -> {kind,name,code,model,platform,transport,firmware,serial,battery,lastSync}
     Q_INVOKABLE QVariantMap  setWatchNickname(const QString &name, const QString &nickname); // HOOK #9
-    Q_INVOKABLE QVariantMap  startDevConnection();       // StartDevConnection() -> {kind, port}
     Q_INVOKABLE QVariantMap  stopDevConnection();        // StopDevConnection()
     Q_INVOKABLE QVariantMap  devConnectionStatus();      // DevConnectionStatus() -> {kind, active}
     // The watch's last core dump, as a watch task (see takeScreenshot): taskFinished("coredump",

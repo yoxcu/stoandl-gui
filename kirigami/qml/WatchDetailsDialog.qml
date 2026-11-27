@@ -75,43 +75,43 @@ Kirigami.Dialog {
         dialog.devError = st.kind === "error" ? (st.tail || "unknown error") : "";
     }
 
-    // The switch's start/stop; false when the daemon refused (the switch then reverts).
-    function setDevConnection(on) {
-        var r = on ? StoandlClient.startDevConnection() : StoandlClient.stopDevConnection();
-        if (r.kind !== "ok") {
-            dialog.toast("Developer connection: " + (r.tail || r.kind));
-            return false;
-        }
-        dialog.devOn = on;
+    // The switch's start/stop. A start answers once the server listens or its bind failed (a taken port:
+    // the inline message, and the switch reads off); the switch reads on meanwhile. A refused stop leaves it
+    // on. `done` (the smoke) runs after a start's answer.
+    function setDevConnection(on, done) {
         dialog.devError = "";
-        if (on)
-            devRecheck.restart();
-        else
+        if (!on) {
+            var r = StoandlClient.stopDevConnection();
+            if (r.kind !== "ok") {
+                dialog.toast("Developer connection: " + (r.tail || r.kind));
+                return;
+            }
+            dialog.devOn = false;
             dialog.toast("Developer connection stopped");
-        return true;
-    }
-
-    // The server binds after StartDevConnection answers: a taken port shows in the status a moment later
-    // (the inline message, and the switch reads off).
-    function recheckDevConnection() {
-        dialog.applyDevStatus(StoandlClient.devConnectionStatus());
-        if (dialog.devOn)
-            dialog.toast("Developer connection · listening on port 9000");
-    }
-    Timer {
-        id: devRecheck
-        interval: 600
-        onTriggered: dialog.recheckDevConnection()
+            return;
+        }
+        dialog.devOn = true;
+        StoandlClient.run(dialog, ["startDevConnection"], function (st) {
+            dialog.devOn = st.kind === "ok";
+            if (st.kind === "ok")
+                dialog.toast("Developer connection · listening on port " + (st.tail || "9000"));
+            else if (st.kind === "error")
+                dialog.devError = st.tail || "unknown error";
+            else
+                dialog.toast("Developer connection: " + (st.tail || st.kind));
+            if (done)
+                done();
+        });
     }
 
     // Smoke (mock only): a start whose bind fails, with MOCK_DEV_ERROR, shows the message; then stops.
-    function smokeDevConnection() {
-        dialog.setDevConnection(true);
-        devRecheck.stop();
-        dialog.recheckDevConnection();
-        console.log("stoandl-smoke: developer connection on=" + dialog.devOn + " error='" + dialog.devError
-                    + "' message='" + (dialog.devError !== "" ? devErrorMessage.text : "") + "'");
-        dialog.setDevConnection(false);
+    function smokeDevConnection(done) {
+        dialog.setDevConnection(true, function () {
+            console.log("stoandl-smoke: developer connection on=" + dialog.devOn + " error='" + dialog.devError
+                        + "' message='" + (dialog.devError !== "" ? devErrorMessage.text : "") + "'");
+            dialog.setDevConnection(false);
+            done();
+        });
     }
 
     // The language reads' own fetch owner: a fetch for `dialog` (the facts) would drop them.
@@ -426,8 +426,8 @@ Kirigami.Dialog {
                     QQC2.Switch {
                         checked: dialog.devOn
                         onToggled: {
-                            if (!dialog.setDevConnection(checked))
-                                checked = Qt.binding(function () { return dialog.devOn; });   // revert
+                            dialog.setDevConnection(checked);
+                            checked = Qt.binding(function () { return dialog.devOn; });   // the toggle broke it
                         }
                     }
                 }
