@@ -19,12 +19,14 @@ Run inside a session bus, e.g.:  dbus-run-session -- python3 mock_stoandl.py
 """
 
 import datetime
+import hashlib
 import json
 import math
 import os
 import re
 import struct
 import time
+import uuid
 import zlib
 
 import dbus
@@ -141,6 +143,20 @@ def _github_repo_err(v):
     return None if ok else "expected owner/repo (e.g. coredevices/PebbleOS)"
 
 
+# plugins.complications (the daemon's ComplicationSlot): up to five category/item[index].property slots, "-" empty.
+_COMPLICATION = re.compile(r"([A-Za-z0-9_]+)/([A-Za-z0-9_]+)\[(\d{1,3})]\.([A-Za-z0-9_]+)")
+
+
+def _complications_err(v):
+    entries = _list_decode(v)
+    if len(entries) > 5:
+        return "at most 5 slots"
+    if any(e != "-" and not _COMPLICATION.fullmatch(e) for e in entries):
+        return ("expected category/item[index].property entries (e.g. weather/location[0].temperature), "
+                "or - for an empty slot")
+    return None
+
+
 def _http_url_err(v):
     if v == "":
         return "cannot be empty"
@@ -156,6 +172,7 @@ CONFIG_CHECKS = {
     "firmware.cohorts_url": lambda v: (_http_url_err(v), v),
     "voice.url": lambda v: (_http_url_err(v) if v else None, v),
     "tts.url": lambda v: (_http_url_err(v) if v else None, v),
+    "plugins.complications": lambda v: (_complications_err(v), v),
 }
 
 # Combo options whose stoandl.conf token (ConfigSchema.kt's ConfigChoice token) isn't the label
@@ -2708,9 +2725,17 @@ class MockStoandl(dbus.service.Object):
         pass
 
     # --- Plugins and app permissions ---------------------------------------
+    # The daemon's built-ins as PluginList lists them (libpebble3's BuiltInPlugins, stoandl's Weather and
+    # Preferences), built-ins first and by name, then a .pbw's plugin.
     MOCK_PLUGINS = [
-        ("00000000-0000-0000-0001-000000000002", "builtin", "Weather", "Current conditions and forecast for the user's saved weather locations.", "weather/location", ""),
+        ("00000000-0000-0000-0001-000000000004", "builtin", "Calendar", "Upcoming events from the phone's calendars, soonest first.", "calendar/event", ""),
+        ("00000000-0000-0000-0001-000000000008", "builtin", "Find My Phone", "Ring the phone from the watch to find it.", "phone/find_my_phone", "ring,stop"),
         ("00000000-0000-0000-0001-000000000003", "builtin", "Music", "What is playing on the phone, with play/pause and track skipping.", "music/track", "set_playing,next_track,previous_track"),
+        ("00000000-0000-0000-0001-000000000001", "builtin", "Phone", "The phone's battery level and network connectivity.", "phone/phone_state", ""),
+        ("00000000-0000-0000-0001-000000000009", "builtin", "Preferences", "The user's units and locale, the readings they want in complication slots, and their weather locations.", "preferences/units,preferences/complications,preferences/weather_location", ""),
+        ("00000000-0000-0000-0001-000000000006", "builtin", "Watch Settings", "The watch's own settings, readable and changeable.", "watch/switch_setting,watch/number_setting,watch/text_setting,watch/app_setting", "set_on,set_value"),
+        ("00000000-0000-0000-0001-000000000007", "builtin", "Watch State", "List and launch the apps and watchfaces in the locker.", "watch/app", "launch_app,launch_previous_app"),
+        ("00000000-0000-0000-0001-000000000002", "builtin", "Weather", "Current conditions and forecast for the user's saved weather locations.", "weather/location", ""),
         ("2c4b7f10-9a3d-4e6b-8f21-5d0c7e9a1b34", "pbw", "Stocks", "Share prices for the tickers the user picked.", "finance/stock", ""),
     ]
 
@@ -2735,7 +2760,38 @@ class MockStoandl(dbus.service.Object):
             }}
             return "ok:" + json.dumps({"pluginUuid": "00000000-0000-0000-0001-000000000002", "validUntilMs": None,
                                        "instances": [instance]}, ensure_ascii=False)
+        if category == "preferences":
+            return "ok:" + json.dumps({"pluginUuid": "00000000-0000-0000-0001-000000000009", "validUntilMs": None,
+                                       "instances": self._preference_instances(item)}, ensure_ascii=False)
         return 'ok:{"pluginUuid":"mock","instances":[]}'
+
+    def _preference_instances(self, item):
+        """The Preferences plugin's envelopes (PreferencesPlugin.observe): metric units, the slots of
+        plugins.complications (an empty slot is no instance) and weather.locations as weather locations."""
+        text = lambda t: {"shortText": {"text": t}}
+        number = lambda n: {"numericValue": {"value": float(n)}}
+        if item == "units":
+            units = {"locale": "en-GB", "temperature": "°C", "distance": "km", "wind_speed": "km/h",
+                     "pressure": "hPa", "precipitation": "mm", "clock": "24h"}
+            return [{"instanceId": "units", "properties": {k: text(v) for k, v in units.items()}}]
+        if item == "complications":
+            out = []
+            for i, e in enumerate(_list_decode(self.config.get("plugins.complications", ""))[:5]):
+                m = _COMPLICATION.fullmatch(e)
+                if m:
+                    out.append({"instanceId": str(i), "properties": {
+                        "category": text(m[1]), "item": text(m[2]), "index": number(m[3]), "property": text(m[4])}})
+            return out
+        if item == "weather_location":
+            out = []
+            for e in _list_decode(self.config.get("weather.locations", "")):
+                name, lat, lon = e.rsplit(":", 2)
+                key = hashlib.sha256(name.lower().encode()).hexdigest()[:32]
+                out.append({"instanceId": str(uuid.UUID(key)), "properties": {
+                    "name": text(name), "latitude": number(lat), "longitude": number(lon),
+                    "current": {"boolean": {"value": False}}}})
+            return out
+        return []
 
     @dbus.service.method(IFACE, in_signature="sss", out_signature="s")
     def PluginInvoke(self, plugin, action, args):

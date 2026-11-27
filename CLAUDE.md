@@ -334,7 +334,8 @@ support line; it also starts a watch-logs and a core-dump task and pings (each r
 (mock only) and logs the banner, presses its Turn on, mutes all for 30 minutes and resumes (mock only),
 then opens the per-app dialog, logs its rows, writes its app-name placement to Default and back and
 logs the preview for each (`stoandl-smoke: preview <placement>: title=… | small=… | …`), and (mock only)
-saves and removes a custom vibration; `AppsPage` logs its plugins offer, opens and cancels a confirm, starts
+saves and removes a custom vibration; `AppsPage` logs its plugins offer and the plugins PluginList lists (`stoandl-smoke: plugins listed
+Name (kind: sources; actions) · …`, the mock's mirroring the daemon's built-ins), opens and cancels a confirm, starts
 a sideload task (mock only), crashes and restarts an extension (mock only, its last stderr line), opens an extension's settings form and logs its fields
 (`[desc]`/`[help]`) and the values Save would send, then opens it again (`reopened same=true`: the rows
 are built against the stored values, not the previous open's), the permission request banners (`stoandl-smoke: perm

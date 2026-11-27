@@ -200,6 +200,9 @@ Kirigami.ScrollablePage {
         if (!StoandlClient.daemonUp) return;
         console.log("stoandl-smoke: plugins key known=" + pluginsKey.known + " on=" + pluginsKey.isOn
                     + " offer='Turn on " + pluginsKey.label + "' · " + pluginsKey.egressText);
+        console.log("stoandl-smoke: plugins listed " + page.plugins.map(function (p) {
+            return p.name + " (" + p.kind + ": " + p.sources.join(",") + (p.actions.length ? "; " + p.actions.join(",") : "") + ")";
+        }).join(" · "));
         // The offer's button (mock only, put back after): the key turns on and the offer goes.
         if (StoandlClient.daemonVersion.indexOf("mock") === 0 && pluginsKey.known && !pluginsKey.isOn) {
             pluginsKey.turnOn();
