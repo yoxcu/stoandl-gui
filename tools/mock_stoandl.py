@@ -336,17 +336,22 @@ class MockStoandl(dbus.service.Object):
                 {"key": "user_id", "type": "string", "label": "User ID",
                  "description": "Your full Matrix ID, e.g. @me:example.org"},
                 {"key": "password", "type": "string", "label": "Password", "secret": True,
-                 "description": "Recommended for encrypted rooms: signs in as a new device"},
+                 "description": "Recommended for encrypted rooms: signs in as a new device",
+                 "help": "Or leave it empty and set access_token, or password_file in the config file. A token "
+                         "must belong to a dedicated device that never did encryption."},
                 {"key": "access_token", "type": "string", "label": "Access token (instead of the password)", "secret": True},
                 {"key": "recovery_key", "type": "string", "label": "Recovery key", "secret": True,
                  "description": "Your Secure Backup key, so this device can read encrypted rooms"},
-                {"key": "notify", "type": "enum", "label": "Notify on", "options": ["pushrules", "mentions", "all"]},
+                {"key": "notify", "type": "enum", "label": "Notify on", "options": ["pushrules", "mentions", "all"],
+                 "help": "pushrules follows your account's notification rules, as NeoChat does; mentions is direct "
+                         "chats and mentions only; all is every message."},
                 {"key": "canned_replies", "type": "string", "label": "Quick replies (comma-separated)"},
                 {"key": "device_name", "type": "string", "label": "Device name"},
                 {"key": "mark_read_on_dismiss", "type": "bool", "label": "Mark read when dismissed on the watch"},
-                {"key": "mark_read_on_view", "type": "bool", "label": "Mark read when opened on the watch",
-                 "description": "Sends a read receipt when you open a message on the watch",
-                 "help": "Needs PebbleOS 4.40 and \"Tell stoandl what's on screen\" (notification.window_state) in "
+                {"key": "mark_read_on_view", "type": "bool", "label": "Mark read when shown on the watch",
+                 "description": "Sends a read receipt when a message shows on the watch, its popup too",
+                 "help": "A popup counts as soon as it appears, even if nobody looks at it: the watch can't tell. "
+                         "Needs PebbleOS 4.40 and \"Tell stoandl what's on screen\" (notification.window_state) in "
                          "stoandl's notification settings. Others in the room see that you read it."},
                 {"key": "image_previews", "type": "bool", "label": "Image previews"},
                 {"key": "transcribe_voice", "type": "bool", "label": "Voice notes as text"},
