@@ -1150,7 +1150,9 @@ void StoandlClient::emitFirmwareStatus(const QString &phase, int percent, const 
 namespace {
 QVariant languageRows(const QVariantList &records)
 {
-    // Record: id \t isoLocal \t displayName \t installed(yes|no) \t source(rebble|github)
+    // Record: id \t isoLocal \t displayName \t installed(yes|no) \t source(rebble|github|pebbleos) \t slot
+    // (the slot holding a translation in the row's locale on several-pack firmware, else empty: slot -1). The
+    // daemon matches the locales, so the GUI needs no rule of its own (`bg` is `bg_BG`).
     QVariantList rows;
     for (const QVariant &v : records) {
         const QStringList f = v.toStringList();
@@ -1160,6 +1162,9 @@ QVariant languageRows(const QVariantList &records)
         m[QStringLiteral("displayName")] = f.value(2);
         m[QStringLiteral("installed")]   = (f.value(3) == QStringLiteral("yes"));
         m[QStringLiteral("source")]      = f.value(4);
+        bool hasSlot = false;
+        const int slot = f.value(5).toInt(&hasSlot);
+        m[QStringLiteral("slot")]        = hasSlot ? slot : -1;
         rows.append(m);
     }
     return rows;

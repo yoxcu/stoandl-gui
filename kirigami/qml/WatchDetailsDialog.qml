@@ -140,24 +140,21 @@ Kirigami.Dialog {
         }
     }
 
-    // The daemon's sameLocale: `de-DE`, `de_de` and `de_DE` are one locale.
-    function sameLocale(a, b) {
-        return String(a).replace(/-/g, "_").toLowerCase() === String(b).replace(/-/g, "_").toLowerCase();
-    }
-
-    // The translation pack on the watch in `locale`, or null (one-pack firmware: always null).
-    function packFor(locale) {
-        return packs.find(function (p) { return p.kind === "translation" && dialog.sameLocale(p.locale, locale); }) || null;
+    // The pack on the watch a catalog row's locale is in (ListLanguages names its slot), or null (one-pack
+    // firmware: always null).
+    function packFor(row) {
+        return row.slot >= 0 ? (packs.find(function (p) { return p.slot === row.slot; }) || null) : null;
     }
 
     // A catalog row: a locale already in a slot is switched to, not installed again (the daemon refuses that).
+    // By its slot: a locale could be in two (a sideload adds one beside it).
     function pickLanguage(row) {
-        var onWatch = packFor(row.isoLocal);
+        var onWatch = packFor(row);
         if (onWatch) {
             if (onWatch.active)
                 dialog.toast(onWatch.name + " is the watch's language");
             else
-                dialog.useLanguage(row.isoLocal);
+                dialog.useLanguage(String(onWatch.slot));
             return;
         }
         if (!multiPack && row.installed) {
@@ -209,7 +206,7 @@ Kirigami.Dialog {
         }
         function marks() {
             return dialog.languages.map(function (l) {
-                var p = dialog.packFor(l.isoLocal);
+                var p = dialog.packFor(l);
                 return l.isoLocal + "=" + (p ? "slot" + p.slot : dialog.slotsFull ? "full" : l.source);
             }).join(",");
         }
@@ -226,7 +223,7 @@ Kirigami.Dialog {
             dialog.pickLanguage(de);   // on the watch: switched to, not installed
             win.smokeWhenIdle(function () {
                 console.log("stoandl-smoke: language duplicate de_DE -> current=" + dialog.currentLang);
-                var es = dialog.languages.find(function (l) { return !dialog.packFor(l.isoLocal); });
+                var es = dialog.languages.find(function (l) { return !dialog.packFor(l); });
                 StoandlClient.run(dialog, ["installLanguage", es.id], function (r) {
                     console.log("stoandl-smoke: language fifth install " + es.isoLocal + " -> " + r.kind + ":" + r.tail);
                 });
@@ -252,11 +249,15 @@ Kirigami.Dialog {
     Connections {
         target: StoandlClient
         function onLanguageStatus(kind, percent, detail) {
-            if (kind === "success") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Language pack installed"); dialog.loadLanguages(); }   // the catalog and the slots
-            else if (kind === "failed") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Language install failed: " + detail); }
-            else if (kind === "disconnected") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Watch disconnected during install"); }
-            else if (kind === "timeout") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Language install timed out"); }
-            else if (kind !== "idle" && kind !== "notready") { dialog.langBusy = true; dialog.langPercent = percent; }
+            var ended = { success: "Language pack installed", failed: "Language install failed: " + detail,
+                          disconnected: "Watch disconnected during install", timeout: "Language install timed out" }[kind];
+            if (ended !== undefined) {
+                dialog.langBusy = false;
+                dialog.langPercent = -1;
+                dialog.toast(ended);
+                // The catalog and the slots, whatever the outcome: a failed switch can still have added the pack.
+                dialog.loadLanguages();
+            } else if (kind !== "idle" && kind !== "notready") { dialog.langBusy = true; dialog.langPercent = percent; }
         }
     }
 
@@ -583,7 +584,7 @@ Kirigami.Dialog {
                     id: langRow
                     required property var modelData
                     // The slot holding this locale (several-pack firmware), and whether it is the watch's language.
-                    readonly property var onWatch: dialog.packFor(modelData.isoLocal)
+                    readonly property var onWatch: dialog.packFor(modelData)
                     readonly property bool current: dialog.multiPack ? (onWatch !== null && onWatch.active) : modelData.installed
                     Layout.fillWidth: true
                     enabled: !dialog.langLocked

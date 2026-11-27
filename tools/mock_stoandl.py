@@ -2511,9 +2511,21 @@ class MockStoandl(dbus.service.Object):
         return [L for L in self.languages
                 if L["source"] != "pebbleos" or self.config.get("language.download") == "true"]
 
-    @staticmethod
-    def _same_locale(a, b):
-        return a.replace("-", "_").lower() == b.replace("-", "_").lower()
+    # The daemon's canonicalLocale: `-`/`_` and case ignored, plus the Rebble/published renames.
+    LOCALE_RENAMES = {"ca": "ca_es", "bg": "bg_bg", "zh_tw": "zh_hant", "ar_sa": "ar_aa"}
+
+    @classmethod
+    def _same_locale(cls, a, b):
+        def canonical(loc):
+            n = loc.replace("-", "_").lower()
+            return cls.LOCALE_RENAMES.get(n, n)
+        return canonical(a) == canonical(b)
+
+    def _lang_slot(self, L):
+        """ListLanguages' slot column: the translation slot in the row's locale, the active one of two."""
+        same = [p for p in self.lang_packs if p["kind"] == "translation" and self._same_locale(p["locale"], L["iso"])]
+        same.sort(key=lambda p: not p["active"])
+        return str(same[0]["slot"]) if same and self.lang is None else ""
 
     def _lang_installed(self, L):
         if MOCK_LANG != "multi":
@@ -2523,7 +2535,7 @@ class MockStoandl(dbus.service.Object):
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def ListLanguages(self):
         return [rec(L["id"], L["iso"], L["name"],
-                    "yes" if self._lang_installed(L) else "no", L["source"]) for L in self._catalog()]
+                    "yes" if self._lang_installed(L) else "no", L["source"], self._lang_slot(L)) for L in self._catalog()]
 
     @dbus.service.method(IFACE, in_signature="s", out_signature="s")
     def InstallLanguage(self, query):

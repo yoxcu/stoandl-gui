@@ -348,7 +348,7 @@ public:
     Q_INVOKABLE void         stopFirmwarePoll();
 
     // Language packs (install is async -> languageStatus poll, 0.6 s, 180 s ceiling).
-    Q_INVOKABLE QVariantList listLanguages();            // -> [{id,isoLocal,displayName,installed,source}]
+    Q_INVOKABLE QVariantList listLanguages();            // -> [{id,isoLocal,displayName,installed,source,slot}]
     // Run-only (they wait on the watch): installLanguage(query) -> {kind,ok,tail}, on ok the install poll starts;
     // useLanguage(slot|locale|"english") and removeLanguage(slot) -> {kind,ok,tail}. Fetch-only: languagePacks
     // -> {kind,ok,tail,slotsMax,packs:[{slot,locale,name,version,active,kind}]} (kind unavailable: one-pack firmware).
