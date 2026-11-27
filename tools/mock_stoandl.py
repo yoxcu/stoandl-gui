@@ -183,7 +183,7 @@ WATCH_PREF_SECTIONS = list(dict.fromkeys(section for section, _, _ in WATCH_PREF
 
 # WatchPrefsControl.allowed() for a quicklaunch pref: the firmware system actions (QuickLaunchActions,
 # in the official app's order) between "off" and the app placeholder.
-QL_ALLOWED = "off|Quiet Time|Backlight|Motion Backlight|Airplane Mode|Timeline Past|Timeline Future|<app name or uuid>"
+QL_ALLOWED = "off|Quiet Time|Backlight|Motion Backlight|Airplane Mode|Timeline Past|Timeline Future|Clear Notifications|<app name or uuid>"
 
 class MockStoandl(dbus.service.Object):
     def __init__(self, bus, path):

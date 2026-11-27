@@ -304,11 +304,11 @@ Kirigami.ScrollablePage {
                 onEditingFinished: if (value !== page.val("resting_hr")) page.apply("resting_hr", value)
             }
             FormCard.FormDelegateSeparator {}
-            FormTextRow {
-                label: "Max HR (bpm)"
-                value: page.val("max_hr")
-                inputMethodHints: Qt.ImhDigitsOnly
-                onEditingFinished: if (value !== page.val("max_hr")) page.apply("max_hr", value)
+            // Read-only: the watch gets 220 - age (at least the elevated heart rate) whatever is set, and the
+            // daemon refuses any other value. Change the age above instead.
+            FormCard.FormTextDelegate {
+                text: "Max HR (bpm)"
+                description: page.val("max_hr") + " · follows from the age (220 − age)"
             }
         }
 
