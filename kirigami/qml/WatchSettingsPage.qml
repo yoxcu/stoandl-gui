@@ -124,6 +124,15 @@ Kirigami.ScrollablePage {
                             .concat(sections.filter(function (g) { return g.advanced; }));
         if (newerFw.length > 0)
             shape.push({ title: "Needs newer watch firmware", advanced: false, needsFw: true, rows: page.collapseSlots(newerFw, map) });
+        // A search hit on an unused schedule opens the one "Add schedule" row, which carries only the first
+        // unused slot's id (collapseSlots).
+        var hit = map[page.focusId];
+        if (hit && hit.type === "quietslot" && !hit.slotUsed) {
+            shape.forEach(function (g) {
+                var add = g.rows.filter(function (r) { return r.type === "quietslotadd"; })[0];
+                if (add && g.needsFw === (hit.needsFw === true)) page.focusId = add.id;
+            });
+        }
         var nm = StableRows.reuse(page.prefMap, map);
         if (nm !== page.prefMap) page.prefMap = nm;
         if (!StableRows.same(page.prefShape, shape)) {
