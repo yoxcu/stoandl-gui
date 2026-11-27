@@ -290,10 +290,30 @@ class MockStoandl(dbus.service.Object):
         # HOOK #7 (schema backend): per-extension typed config. schema = the manifest;
         # values = current settings. Two extensions declare config=schema above.
         self.ext_schema = {
+            # As examples/extensions/matrix/manifest.json declares it.
             "Matrix": [
-                {"key": "homeserver", "type": "string", "label": "Homeserver", "required": True},
-                {"key": "user", "type": "string", "label": "User ID", "required": True},
-                {"key": "password", "type": "string", "label": "Password", "secret": True},
+                {"key": "homeserver", "type": "string", "label": "Homeserver URL",
+                 "description": "Your Matrix server, e.g. https://matrix.org",
+                 "help": "The address you sign in to in Element or NeoChat."},
+                {"key": "user_id", "type": "string", "label": "User ID",
+                 "description": "Your full Matrix ID, e.g. @me:example.org"},
+                {"key": "password", "type": "string", "label": "Password", "secret": True,
+                 "description": "Recommended for encrypted rooms: signs in as a new device"},
+                {"key": "access_token", "type": "string", "label": "Access token (instead of the password)", "secret": True},
+                {"key": "recovery_key", "type": "string", "label": "Recovery key", "secret": True,
+                 "description": "Your Secure Backup key, so this device can read encrypted rooms"},
+                {"key": "notify", "type": "enum", "label": "Notify on", "options": ["pushrules", "mentions", "all"]},
+                {"key": "canned_replies", "type": "string", "label": "Quick replies (comma-separated)"},
+                {"key": "device_name", "type": "string", "label": "Device name"},
+                {"key": "mark_read_on_dismiss", "type": "bool", "label": "Mark read when dismissed on the watch"},
+                {"key": "mark_read_on_view", "type": "bool", "label": "Mark read when opened on the watch",
+                 "description": "Sends a read receipt when you open a message on the watch",
+                 "help": "Needs PebbleOS 4.40 and \"Tell stoandl what's on screen\" (notification.window_state) in "
+                         "stoandl's notification settings. Others in the room see that you read it."},
+                {"key": "image_previews", "type": "bool", "label": "Image previews"},
+                {"key": "transcribe_voice", "type": "bool", "label": "Voice notes as text"},
+                {"key": "restore_history", "type": "bool", "label": "Restore the key backup (older messages decrypt)"},
+                {"key": "log_level", "type": "enum", "label": "Log level", "options": ["info", "debug"]},
             ],
             "Signal": [
                 {"key": "phone", "type": "string", "label": "Linked phone number",
@@ -313,7 +333,11 @@ class MockStoandl(dbus.service.Object):
             ],
         }
         self.ext_values = {
-            "Matrix": {"homeserver": "https://matrix.example.org", "user": "@alice:example.org", "password": ""},
+            "Matrix": {"homeserver": "https://matrix.example.org", "user_id": "@alice:example.org", "password": "",
+                       "access_token": "", "recovery_key": "", "notify": "pushrules",
+                       "canned_replies": "OK,👍,On my way,Call you later,Talk later", "device_name": "stoandl (Pebble)",
+                       "mark_read_on_dismiss": True, "mark_read_on_view": False, "image_previews": True,
+                       "transcribe_voice": True, "restore_history": True, "log_level": "info"},
             "Signal": {"phone": "+1 555 0123", "token": "", "interval": 20, "replies": True, "groups": "mentions"},
             "SMS Bridge": {"modem": "ModemManager", "country": "+1", "delivery": False},
         }
