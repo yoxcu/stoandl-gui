@@ -640,6 +640,8 @@ class MockStoandl(dbus.service.Object):
             "hrm": "on",
             "hrm_interval": "10min",
             "hrm_activity": "off",
+            "spo2": "off",
+            "spo2_interval": "10min",
             "units": "metric",
             "height_cm": "178",
             "weight_kg": "74",
@@ -2051,6 +2053,15 @@ class MockStoandl(dbus.service.Object):
             samples.append((minute, max(45, min(165, bpm))))
         return samples
 
+    def _spo2_samples(self, d):
+        """Deterministic SpO2 readings (minuteOfDay, pct, quality) for day d: the watch measures while
+        you are still, so the mock has them at night, every 10 minutes from midnight to 6:30, 94-99 %."""
+        if not self._present(d):
+            return []
+        o = d.toordinal()
+        return [(m, 94 + (o * 7 + m // 10 * 3) % 6, 3 + (o + m // 10) % 3)
+                for m in range(0, 390, 10) if (o + m // 10) % 4 != 0]
+
     def _hr_avg_for(self, d):
         s = self._hr_samples(d)
         return None if not s else round(sum(b for _, b in s) / len(s))
@@ -2167,6 +2178,14 @@ class MockStoandl(dbus.service.Object):
                     for i, d in enumerate(days)]
         if metric == "activities":
             return [rec(*a) for d in days for a in self._activities_for(d)]
+        if metric == "spo2":
+            if is_day:
+                return [rec(*r) for r in self._spo2_samples(days[0])]
+            rows = []
+            for i, d in enumerate(days):
+                pcts = [p for _, p, _ in self._spo2_samples(d)]
+                rows.append(rec(labels[i], round(sum(pcts) / len(pcts)) if pcts else "", min(pcts) if pcts else ""))
+            return rows
         return []
 
     # Workouts of day d: 1-3 a present day, the second one without heart rate (HR during activities off).
@@ -2275,13 +2294,24 @@ class MockStoandl(dbus.service.Object):
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def GetHealthProfile(self):
         # The watch's own health-tracking config as key\tvalue records; hrm_interval adds the
-        # intervals SetHealthProfile accepts right now as a third, |-joined field.
+        # intervals SetHealthProfile accepts right now as a third, |-joined field. The SpO2 pair adds
+        # its values and a fourth field, the daemon's spo2Gate (the mock watch is a Time 2).
         def row(k, v):
+            if k == "spo2":
+                return rec(k, v, "on|off", self._spo2_gate())
+            if k == "spo2_interval":
+                return rec(k, v, "|".join(self._SPO2_INTERVALS), self._spo2_gate())
             if k != "hrm_interval":
                 return rec(k, v)
             allowed = [i for i in ("5min", "10min", "30min", "1h", "off") if self._interval_refusal(i) is None]
             return rec(k, v, "|".join(allowed))
         return [row(k, v) for k, v in self.health_profile.items()]
+
+    _SPO2_INTERVALS = ("10min", "30min", "1h", "off")
+
+    def _spo2_gate(self):
+        # The daemon's spo2Gate(): the 3-byte spo2Preferences record is PebbleOS 4.42.0's.
+        return "needs PebbleOS 4.42" if MOCK_FW_T < _fw_tuple("v4.42.0") else ""
 
     def _interval_refusal(self, value):
         # The daemon's intervalRefusal(): switching to 5min needs a connected watch on 4.39.0+.
@@ -2334,9 +2364,19 @@ class MockStoandl(dbus.service.Object):
             if v.replace(" ", "") != p["hr_zones"]:
                 return ("error:hr_zones follow from the age and resting_hr (50/70/85 % of the heart rate reserve); "
                         "change age, birth_year or resting_hr instead")
+        elif key == "spo2":
+            if v.lower() not in ("on", "off"):
+                return "error:Expected on/off"
+            p[key] = v.lower()
+        elif key == "spo2_interval":
+            if v.lower() not in self._SPO2_INTERVALS:
+                return "error:Expected 10min/30min/1h/off (the watch measures SpO2 no more often than every 10 minutes)"
+            p[key] = v.lower()
         else:
             p[key] = v
         self._derive_hr()
+        if key.startswith("spo2") and self._spo2_gate():
+            return f"ok:Set {key} = {v} (stored, but SpO2 {self._spo2_gate()})"
         return f"ok:Set {key} = {v} (synced to the watch when connected)"
 
     # --- Firmware ----------------------------------------------------------

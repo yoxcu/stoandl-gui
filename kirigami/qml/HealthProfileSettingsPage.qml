@@ -64,6 +64,12 @@ Kirigami.ScrollablePage {
                                  function (i) { page.apply(key, options[i]); });
     }
     function boolVal(key) { return page.val(key) === "on"; }
+    // Why the watch won't use [key] (GetHealthProfile's fourth field, the SpO2 rows: "needs a Time 2",
+    // "needs PebbleOS 4.42"); empty when it will, and from an older daemon, which sends none.
+    function state(key) { return (((page.profile || {})._state) || {})[key] || ""; }
+    readonly property string spo2State: page.state("spo2")
+    // The SpO2 intervals (no 5 min: the watch measures SpO2 every 10 minutes at most).
+    readonly property var spo2Intervals: (((page.profile || {})._allowed) || {})["spo2_interval"] || ["10min", "30min", "1h", "off"]
     // [fallback] is the entry to show while the value is unknown (the profile is empty before the daemon is ready).
     readonly property string bodyHelp: "Used by the watch to estimate distance, calories and sleep. Stored on the watch and this device only."
 
@@ -82,6 +88,8 @@ Kirigami.ScrollablePage {
                     + pk.currentIndex);
         pk.pick(pk.currentIndex);
         console.log("stoandl-smoke: health profile units = " + page.val("units"));
+        console.log("stoandl-smoke: health profile spo2 " + page.val("spo2") + " every " + page.val("spo2_interval")
+                    + " (" + page.spo2Intervals.join("|") + ") state '" + page.spo2State + "' locked " + spo2Switch.locked);
         // Born in sets the age, and Max HR and the zones follow (mock only: a real profile stays as it is).
         console.log("stoandl-smoke: health profile born " + page.val("birth_year") + " age " + page.val("age")
                     + " max " + page.val("max_hr") + " zones " + page.zonesText());
@@ -348,6 +356,33 @@ Kirigami.ScrollablePage {
                 visible: page.zones.length === 3
                 text: "Heart rate zones"
                 description: page.zonesText() + " · follow from the age and resting HR"
+            }
+        }
+
+        // --- Blood oxygen (a daemon that knows SpO2; locked when the watch can't use it) -------------
+        FormCard.FormHeader {
+            visible: StoandlClient.daemonUp && page.val("spo2") !== ""
+            title: "Blood oxygen"
+        }
+        FormCard.FormCard {
+            visible: StoandlClient.daemonUp && page.val("spo2") !== ""
+
+            FormSwitchRow {
+                id: spo2Switch
+                text: "Blood oxygen (SpO2)"
+                description: page.spo2State !== "" ? "SpO2 " + page.spo2State : ""
+                help: "Measures SpO2 in the background when you are still; uses the red/IR LED, more battery than heart rate."
+                locked: page.spo2State !== ""
+                checked: page.boolVal("spo2")
+                onToggled: page.apply("spo2", checked ? "on" : "off")
+            }
+            FormCard.FormDelegateSeparator {}
+            FormOptionRow {
+                text: "Measurement interval"
+                help: "How often the watch tries a reading. A reading needs you to be still, so there are fewer than this."
+                locked: page.spo2State !== "" || !spo2Switch.checked
+                value: page.label(page.spo2Intervals[page.comboIndex(page.spo2Intervals, "spo2_interval", "10min")])
+                onActivated: page.pick("SpO2 interval", "spo2_interval", page.spo2Intervals, "10min")
             }
         }
 

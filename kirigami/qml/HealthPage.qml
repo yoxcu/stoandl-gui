@@ -9,7 +9,7 @@ import org.stoandl.gui
 // the top drive ALL sections (steps / sleep / heart rate / workouts): Daily shows the rich per-day cards,
 // Weekly/Monthly show per-day bar charts, the workouts are listed for any period. Mirrors the official
 // Pebble app's HealthTimeRange model. Everything is polled in C++ (healthSummary/stepsBars/sleepTimeline/
-// sleepBars/heartSamples/heartBars/activities);
+// sleepBars/heartSamples/heartBars/spo2Samples/spo2Bars/activities);
 // QML only renders. The one mutation is the explicit "Sync health" page action.
 Kirigami.ScrollablePage {
     id: page
@@ -30,6 +30,8 @@ Kirigami.ScrollablePage {
     property var stepBarData: []     // week/month [{label,value,typical,hasValue}]
     property var sleepBarData: []    // week/month [{label,value(totalMin),deep,hasValue}]
     property var heartBarData: []    // week/month [{label,value(avgBpm),hasValue}]
+    property var spo2Samples: []     // daily minute-level [{minute,pct,quality}]
+    property var spo2BarData: []     // week/month [{label,value(avgPct),min,hasValue}]
     property var workouts: []        // any period, from activityRows + the shown texts (see workoutRows)
 
     readonly property bool hasData: summary && summary.kind === "ok"
@@ -44,14 +46,34 @@ Kirigami.ScrollablePage {
         return { count: arr.length, min: lo, max: hi, avg: Math.round(sum / arr.length) };
     }
 
+    // avg / min from the daily SpO2 samples.
+    readonly property var spo2Stats: {
+        var arr = page.spo2Samples;
+        if (!arr || arr.length === 0) return { count: 0, min: 0, max: 0, avg: 0 };
+        var lo = 1e9, hi = -1e9, sum = 0;
+        for (var i = 0; i < arr.length; ++i) { var p = arr[i].pct; if (p < lo) lo = p; if (p > hi) hi = p; sum += p; }
+        return { count: arr.length, min: lo, max: hi, avg: Math.round(sum / arr.length) };
+    }
+    // The week/month bars' average and lowest daily minimum.
+    readonly property var spo2PeriodStats: {
+        var arr = page.spo2BarData, n = 0, sum = 0, lo = 1e9;
+        for (var i = 0; i < arr.length; ++i) {
+            if (!arr[i].hasValue) continue;
+            n++; sum += arr[i].value; if (arr[i].min < lo) lo = arr[i].min;
+        }
+        return n === 0 ? { count: 0, min: 0, avg: 0 } : { count: n, min: lo, avg: Math.round(sum / n) };
+    }
+    // Only a Time 2 measures SpO2: the card shows when the period has a reading.
+    readonly property bool hasSpo2: page.isDay ? page.spo2Stats.count > 0 : page.spo2PeriodStats.count > 0
+
     function toast(msg) { applicationWindow().showPassiveNotification(msg); }
 
     // --- loaders -----------------------------------------------------------
     function reload() {
         if (!StoandlClient.daemonUp) {
             page.summary = ({});
-            page.sleepSegments = []; page.heartSamples = [];
-            page.stepBarData = []; page.sleepBarData = []; page.heartBarData = [];
+            page.sleepSegments = []; page.heartSamples = []; page.spo2Samples = [];
+            page.stepBarData = []; page.sleepBarData = []; page.heartBarData = []; page.spo2BarData = [];
             page.workouts = [];
             page.refreshing = false;
             return;
@@ -63,7 +85,8 @@ Kirigami.ScrollablePage {
         StoandlClient.fetch(page, [["healthSummary", pt, off], ["stepsBars", pt, off],
                                    [day ? "sleepTimeline" : "sleepBars", pt, off],
                                    [day ? "heartSamples" : "heartBars", pt, off],
-                                   ["activities", pt, off]], function (r) {
+                                   ["activities", pt, off],
+                                   [day ? "spo2Samples" : "spo2Bars", pt, off]], function (r) {
             page.summary = r[0];
             page.stepBarData = r[1];
             var heart = page.hrAvailable ? r[3] : [];
@@ -72,6 +95,8 @@ Kirigami.ScrollablePage {
             page.sleepBarData = day ? [] : r[2];
             page.heartBarData = day ? [] : heart;
             page.workouts = page.workoutRows(r[4], day);
+            page.spo2Samples = day ? r[5] : [];
+            page.spo2BarData = day ? [] : r[5];
             page.refreshing = false;
         });
     }
@@ -301,10 +326,17 @@ Kirigami.ScrollablePage {
                 return w.title + " | " + w.detail + (w.hasHr ? " | zones " + w.zones.join("/") : ""); }).join(" ; ")
                         + " · without HR " + page.workouts.filter(function (w) { return !w.hasHr; }).length);
         }
+        function logSpo2() {
+            var st = page.isDay ? page.spo2Stats : page.spo2PeriodStats;
+            console.log("stoandl-smoke: health spo2 (" + page.periodType + ") shown=" + page.hasSpo2 + " readings "
+                        + (page.isDay ? page.spo2Samples.length : page.spo2BarData.length) + " avg " + st.avg + " min " + st.min);
+        }
         logWorkouts();
+        logSpo2();
         page.setPeriodType("week");   // a week has workouts with and without heart rate
         applicationWindow().smokeWhenIdle(function () {
             logWorkouts();
+            logSpo2();
             page.setPeriodType("day");
             page.refreshing = true;   // as a pull does
             applicationWindow().smokeWhenIdle(function () { console.log("stoandl-smoke: health pulled, refreshing=" + page.refreshing); });
@@ -724,6 +756,114 @@ Kirigami.ScrollablePage {
             }
         }
 
+        // ============ BLOOD OXYGEN (when the period has a reading) ============
+        FormCard.FormHeader {
+            visible: StoandlClient.daemonUp && page.hasSpo2
+            title: "Blood oxygen"
+        }
+        FormCard.FormCard {
+            visible: StoandlClient.daemonUp && page.hasSpo2
+            FormCard.AbstractFormDelegate {
+                background: null
+                Layout.fillWidth: true
+                contentItem: ColumnLayout {
+                    spacing: Kirigami.Units.largeSpacing
+
+                    // Average (primary) and Min, over the day's samples or the period's days.
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.largeSpacing
+                        readonly property var stats: page.isDay ? page.spo2Stats : page.spo2PeriodStats
+                        HrStat { primary: true; unit: "%"; tint: Kirigami.Theme.highlightColor; value: String(parent.stats.avg); label: "Average" }
+                        Item { Layout.fillWidth: true }
+                        HrStat { unit: "%"; value: String(parent.stats.min); label: "Min" }
+                    }
+
+                    // Daily: one dot per reading at its time, on a y-axis from the day's minimum (at most
+                    // 90 %) to 100 %.
+                    Item {
+                        id: spo2Chart
+                        visible: page.isDay
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Kirigami.Units.gridUnit * 4
+                        readonly property real gutter: Kirigami.Units.gridUnit * 2.2
+                        readonly property int plotPad: 4
+                        readonly property int lo: Math.min(90, page.spo2Stats.min)
+                        function yOf(frac) { return spo2Chart.height - frac * (spo2Chart.height - 2 * spo2Chart.plotPad) - spo2Chart.plotPad; }
+
+                        Repeater {
+                            model: [0.0, 1.0]
+                            delegate: Item {
+                                required property real modelData
+                                anchors.fill: parent
+                                Rectangle {
+                                    x: spo2Chart.gutter; width: spo2Chart.width - spo2Chart.gutter; height: 1
+                                    y: spo2Chart.yOf(parent.modelData)
+                                    color: Kirigami.Theme.disabledTextColor; opacity: 0.2
+                                }
+                                QQC2.Label {
+                                    x: 0; width: spo2Chart.gutter - Kirigami.Units.smallSpacing
+                                    y: Math.max(0, Math.min(spo2Chart.height - height, spo2Chart.yOf(parent.modelData) - height / 2))
+                                    horizontalAlignment: Text.AlignRight
+                                    text: (parent.modelData > 0 ? 100 : spo2Chart.lo) + "%"
+                                    font: Kirigami.Theme.smallFont; opacity: 0.6
+                                }
+                            }
+                        }
+
+                        Canvas {
+                            id: spo2Canvas
+                            anchors.fill: parent
+                            anchors.leftMargin: spo2Chart.gutter
+                            onPaint: {
+                                var ctx = getContext("2d");
+                                ctx.reset();
+                                var data = page.spo2Samples;
+                                if (!data || data.length < 1) return;
+                                var lo = spo2Chart.lo, span = (100 - lo) || 1;
+                                var w = width, h = height, pad = spo2Chart.plotPad;
+                                ctx.fillStyle = Kirigami.Theme.highlightColor;
+                                for (var i = 0; i < data.length; ++i) {
+                                    var x = (data[i].minute / 1440) * w;
+                                    var y = h - ((data[i].pct - lo) / span) * (h - 2 * pad) - pad;
+                                    ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 2 * Math.PI); ctx.fill();
+                                }
+                            }
+                            Connections { target: page; function onSpo2SamplesChanged() { spo2Canvas.requestPaint(); } }
+                            Connections { target: Kirigami.Theme; function onColorsChanged() { spo2Canvas.requestPaint(); } }
+                        }
+                    }
+                    Item {
+                        id: spo2Axis
+                        visible: page.isDay
+                        Layout.fillWidth: true
+                        Layout.leftMargin: spo2Chart.gutter
+                        Layout.preferredHeight: Kirigami.Units.gridUnit
+                        Repeater {
+                            model: [["12 AM", 0.0], ["6 AM", 0.25], ["12 PM", 0.5], ["6 PM", 0.75], ["12 AM", 1.0]]
+                            delegate: QQC2.Label {
+                                required property var modelData
+                                text: modelData[0]
+                                font: Kirigami.Theme.smallFont
+                                opacity: 0.5
+                                x: Math.max(0, Math.min(spo2Axis.width - width, modelData[1] * spo2Axis.width - width / 2))
+                            }
+                        }
+                    }
+
+                    // Weekly/Monthly: per-day average bars.
+                    MetricBars {
+                        visible: !page.isDay
+                        Layout.fillWidth: true
+                        model: page.spo2BarData
+                        tint: Kirigami.Theme.highlightColor
+                        floorAtMin: true
+                        formatLabel: function (v) { return Math.round(v) + "%"; }
+                    }
+                }
+            }
+        }
+
         // ============ WORKOUTS (when the period has any) ============
         FormCard.FormHeader {
             visible: StoandlClient.daemonUp && page.workouts.length > 0
@@ -835,6 +975,8 @@ Kirigami.ScrollablePage {
         id: stat
         property string value
         property string label
+        property string unit: "bpm"
+        property color tint: Kirigami.Theme.negativeTextColor   // the primary value's colour
         property bool primary: false
         spacing: 0
         RowLayout {
@@ -842,9 +984,9 @@ Kirigami.ScrollablePage {
             Kirigami.Heading {
                 level: stat.primary ? 1 : 3
                 text: stat.value
-                color: stat.primary ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                color: stat.primary ? stat.tint : Kirigami.Theme.textColor
             }
-            QQC2.Label { text: "bpm"; opacity: 0.7; Layout.alignment: Qt.AlignBaseline }
+            QQC2.Label { text: stat.unit; opacity: 0.7; Layout.alignment: Qt.AlignBaseline }
         }
         QQC2.Label { text: stat.label; font: Kirigami.Theme.smallFont; opacity: 0.7 }
     }

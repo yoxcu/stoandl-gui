@@ -329,7 +329,7 @@ speaks the test sentence and stops it on Voice (`stoandl-smoke: tts …`), and f
 (Accounts and feeds, Health profile, whose hook does a Units picker round trip and, mock only, sets *Born in* and logs Age, Max HR and the zones that follow). `DebugSettingsPage`
 runs the Developer keys' hook and pushes `HeartbeatPage`, which filters; `AboutSettingsPage` logs its
 support line; it also starts a watch-logs and a core-dump task and pings (each result is logged as
-`stoandl-smoke: task <kind> -> …`). `HealthPage` logs its Health data offer, the workouts of the day and of a week (`stoandl-smoke: health workouts …`) and a pull to refresh.
+`stoandl-smoke: task <kind> -> …`). `HealthPage` logs its Health data offer, the workouts of the day and of a week (`stoandl-smoke: health workouts …`), the Blood oxygen card's readings for both (`stoandl-smoke: health spo2 …`) and a pull to refresh; the Health profile's hook logs the SpO2 rows and whether they are locked (`stoandl-smoke: health profile spo2 …`).
 `NotificationsPage` fires the send-test, logs the per-app rows' mutes and a search, turns forwarding off
 (mock only) and logs the banner, presses its Turn on, mutes all for 30 minutes and resumes (mock only),
 then opens the per-app dialog, logs its rows, writes its app-name placement to Default and back and
@@ -385,7 +385,8 @@ list; the mock prints each check as `mock: CheckFirmware #n`, so a smoke log sho
 `MOCK_FW=<tag>` (the one firmware knob: what the watch runs, default `v4.47.3`; it decides the watch prefs'
 `needsfw` flags and "Needs PebbleOS" notes and the options left out, e.g. no m/s or knots in `unitsWind` below
 `v4.42.0`, and from `v4.42.0` the five Quiet Time schedules replace the four `dndWeek*` rows, which SetWatchPref
-then refuses like the daemon), `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`) and
+then refuses like the daemon; below `v4.42.0` the Health profile's SpO2 rows carry `needs PebbleOS 4.42`, so
+the page locks them), `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`) and
 `MOCK_DEV_ERROR=<msg>` (the developer connection's bind fails: StartDevConnection still answers `ok:9000`,
 DevConnectionStatus then `error:<msg>`, as on the daemon with port 9000 taken) and `MOCK_LANG=multi|single`
 (firmware that keeps several language packs or one; multi by default from `MOCK_FW` `v4.42.0`: four slots in use,

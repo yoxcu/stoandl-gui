@@ -810,19 +810,27 @@ QVariantMap StoandlClient::addWeatherLocation(const QString &name, double lat, d
 namespace {
 QVariant healthProfileMap(const QVariantList &rows)
 {
-    // GetHealthProfile() -> [ [key, value(, allowed)], ... ]  →  { key: value, ..., _allowed: { key: [values] } }
-    // A third field is the |-joined values SetHealthProfile accepts for that key right now.
+    // GetHealthProfile() -> [ [key, value(, allowed(, state))], ... ]
+    //   →  { key: value, ..., _allowed: { key: [values] }, _state: { key: reason } }
+    // A third field is the |-joined values SetHealthProfile accepts for that key right now; a fourth
+    // (the SpO2 rows) says why the watch won't use the key, empty when it will. An older daemon sends
+    // no fourth field: absent means usable.
     QVariantMap m;
     QVariantMap allowed;
+    QVariantMap state;
     for (const QVariant &r : rows) {
         const QStringList f = r.toStringList();
         if (f.size() >= 2)
             m[f.value(0)] = f.value(1);
         if (f.size() >= 3 && !f.value(2).isEmpty())
             allowed[f.value(0)] = f.value(2).split(QLatin1Char('|'));
+        if (f.size() >= 4 && !f.value(3).isEmpty())
+            state[f.value(0)] = f.value(3);
     }
     if (!allowed.isEmpty())
         m[QStringLiteral("_allowed")] = allowed;
+    if (!state.isEmpty())
+        m[QStringLiteral("_state")] = state;
     return m;
 }
 } // namespace
@@ -2337,6 +2345,51 @@ QVariantList StoandlClient::heartBars(const QString &periodType, int offset)
 }
 
 namespace {
+QVariant spo2SampleRows(const QVariantList &records)
+{
+    // Daily SpO2: the minutes with a reading: minuteOfDay \t pct \t quality (the watch's HeartRateQuality
+    // code). Empty list = no blood oxygen reading that day (only a Time 2 measures it).
+    QVariantList rows;
+    for (const QVariant &v : records) {
+        const QStringList f = v.toStringList();
+        QVariantMap m;
+        m[QStringLiteral("minute")]  = f.value(0).toInt();
+        m[QStringLiteral("pct")]     = f.value(1).toInt();
+        m[QStringLiteral("quality")] = f.value(2).toInt();
+        rows.append(m);
+    }
+    return rows;
+}
+
+QVariant spo2BarRows(const QVariantList &records)
+{
+    // Week/month SpO2: one bar per day: label \t avgPct \t minPct (both empty = no reading that day).
+    QVariantList rows;
+    for (const QVariant &v : records) {
+        const QStringList f = v.toStringList();
+        const QString val = f.value(1);
+        QVariantMap m;
+        m[QStringLiteral("label")]    = f.value(0);
+        m[QStringLiteral("value")]    = val.isEmpty() ? 0 : val.toInt();
+        m[QStringLiteral("min")]      = f.value(2).toInt();
+        m[QStringLiteral("hasValue")] = !val.isEmpty();
+        rows.append(m);
+    }
+    return rows;
+}
+} // namespace
+
+QVariantList StoandlClient::spo2Samples(const QString &periodType, int offset)
+{
+    return read(QStringLiteral("spo2Samples"), {periodType, offset}).toList();
+}
+
+QVariantList StoandlClient::spo2Bars(const QString &periodType, int offset)
+{
+    return read(QStringLiteral("spo2Bars"), {periodType, offset}).toList();
+}
+
+namespace {
 QVariant activityRows(const QVariantList &records)
 {
     // Workouts that start in the period, oldest first: start(epoch s) \t durationMin \t type(Walk|Run|
@@ -2981,6 +3034,8 @@ const ReadSpec *readSpec(const QString &name)
         { QStringLiteral("sleepBars"),        { "GetHealthSeries",   "sleep",  "si", sleepBarRows,     nullptr } },
         { QStringLiteral("heartSamples"),     { "GetHealthSeries",   "heart",  "si", heartSampleRows,  nullptr } },
         { QStringLiteral("heartBars"),        { "GetHealthSeries",   "heart",  "si", heartBarRows,     nullptr } },
+        { QStringLiteral("spo2Samples"),      { "GetHealthSeries",   "spo2",   "si", spo2SampleRows,   nullptr } },
+        { QStringLiteral("spo2Bars"),         { "GetHealthSeries",   "spo2",   "si", spo2BarRows,      nullptr } },
         { QStringLiteral("activities"),       { "GetHealthSeries",   "activities", "si", activityRows, nullptr } },
         { QStringLiteral("batteryInsights"),  { "BatteryInsights",   nullptr,  "s",  nullptr,          batteryInsightsMap } },
         { QStringLiteral("batteryHistory"),   { "BatteryHistory",    nullptr,  "sx", nullptr,          batteryHistoryRows } },

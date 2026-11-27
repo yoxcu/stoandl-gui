@@ -244,7 +244,7 @@ public:
 
     // --- typed wrappers: Sync services (Settings screen) -------------------
     Q_INVOKABLE QVariantMap  addWeatherLocation(const QString &name, double lat, double lon); // AddWeatherLocation(s,d,d)
-    Q_INVOKABLE QVariantMap  healthProfile();            // GetHealthProfile() -> {key: value, ..., _allowed: {key: [values]}}
+    Q_INVOKABLE QVariantMap  healthProfile();            // GetHealthProfile() -> {key: value, ..., _allowed: {key: [values]}, _state: {key: reason}}
     Q_INVOKABLE QVariantMap  setHealthProfile(const QString &key, const QString &value); // SetHealthProfile(s,s)
     Q_INVOKABLE QVariantList listCalendars();            // -> [{id,name,enabled,accountId}]
     Q_INVOKABLE QVariantMap  setCalendarEnabled(const QString &id, bool enabled); // SetCalendarEnabled(s,b)
@@ -330,6 +330,8 @@ public:
     Q_INVOKABLE QVariantList sleepBars(const QString &periodType, int offset);     // week/month -> [{label,value(totalMin),deep,hasValue}]
     Q_INVOKABLE QVariantList heartSamples(const QString &periodType, int offset);  // day -> [{minute(0-1439),bpm}]
     Q_INVOKABLE QVariantList heartBars(const QString &periodType, int offset);     // week/month -> [{label,value(avgBpm),hasValue}]
+    Q_INVOKABLE QVariantList spo2Samples(const QString &periodType, int offset);   // day -> [{minute(0-1439),pct,quality}]
+    Q_INVOKABLE QVariantList spo2Bars(const QString &periodType, int offset);      // week/month -> [{label,value(avgPct),min,hasValue}]
     Q_INVOKABLE QVariantList activities(const QString &periodType, int offset);    // any -> [{start,durationMin,type,steps,distanceM,kcal,hasHr,avgHr,maxHr,zones[3]}]
 
     // --- typed wrappers: System screen (Milestone 5) -----------------------
