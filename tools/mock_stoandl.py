@@ -2854,10 +2854,11 @@ class MockStoandl(dbus.service.Object):
         return "ok:Done"
 
     # Per key: kind, label, the app's reason, required (required|optional|"" = the app doesn't say). One of
-    # each: a required and an optional row with reasons, one with no word from the app, a dangerous one.
+    # each: a required and an optional row with reasons, one with no word from the app, a dangerous one. The
+    # Hue reason holds markup characters, which the banners and the dialog must show as typed.
     MOCK_PERM_META = {
         "Internet/query1.finance.yahoo.com": ("exfiltrating", "Send data to query1.finance.yahoo.com", "To fetch the share prices of your tickers", "required"),
-        "LocalNetwork": ("exfiltrating", "Reach devices on the local network", "To find your Hue Bridge", "required"),
+        "LocalNetwork": ("exfiltrating", "Reach devices on the local network", "To find your Hue Bridge & its <lights>", "required"),
         "Location": ("read", "Your location", "To list your local exchange first", "optional"),
         "Calendar": ("read", "Your calendar", "", ""),
         "Notifications": ("dangerous", "Your notifications", "To show price alerts from your broker's app", "optional"),

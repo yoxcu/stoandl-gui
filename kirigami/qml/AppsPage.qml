@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 import org.stoandl.gui
 import "ConfList.js" as ConfList
+import "PlainText.js" as PlainText
 
 Kirigami.ScrollablePage {
     id: page
@@ -603,8 +604,8 @@ Kirigami.ScrollablePage {
                 Layout.margins: Kirigami.Units.smallSpacing
                 visible: true
                 type: Kirigami.MessageType.Warning
-                text: modelData.appName + " asks for: " + modelData.labels.join("; ")
-                      + (modelData.running ? "" : " (asked earlier, while it was open)")
+                text: PlainText.inline(modelData.appName + " asks for: " + modelData.labels.join("; ")
+                      + (modelData.running ? "" : " (asked earlier, while it was open)"))
                 actions: [
                     Kirigami.Action {
                         text: "Allow"

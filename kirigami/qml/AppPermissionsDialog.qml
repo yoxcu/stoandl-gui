@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import org.stoandl.gui
 import "DataUsage.js" as DataUsage
+import "PlainText.js" as PlainText
 
 // One app's permissions (PermList): each with its effective status and last use, the app's reason and
 // whether it needs it (required / optional, nothing when the app doesn't say), Allow / Deny for the
@@ -108,7 +109,7 @@ Kirigami.Dialog {
             Layout.margins: Kirigami.Units.smallSpacing
             visible: dialog.unseenWaiting > 0
             type: Kirigami.MessageType.Warning
-            text: dialog.appTitle + " is waiting for an answer. Until then it's refused."
+            text: PlainText.inline(dialog.appTitle + " is waiting for an answer. Until then it's refused.")
             actions: [
                 Kirigami.Action {
                     text: "Ask later"
@@ -124,8 +125,8 @@ Kirigami.Dialog {
             Layout.margins: Kirigami.Units.smallSpacing
             visible: dialog.pluginsOn && dialog.requiredMissing.length > 0
             type: Kirigami.MessageType.Information
-            text: dialog.appTitle + " needs these to work: "
-                  + dialog.requiredMissing.map(function (r) { return r.label; }).join(", ") + "."
+            text: PlainText.inline(dialog.appTitle + " needs these to work: "
+                  + dialog.requiredMissing.map(function (r) { return r.label; }).join(", ") + ".")
         }
 
         QQC2.Label {

@@ -70,6 +70,7 @@ qt_add_qml_module(stoandl-gui
         qml/ConfList.js
         qml/StableRows.js
         qml/DataUsage.js
+        qml/PlainText.js
         qml/DaemonPlaceholder.qml
         qml/WatchPage.qml
         qml/WatchDetailsDialog.qml
