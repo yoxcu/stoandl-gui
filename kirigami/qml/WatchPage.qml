@@ -822,8 +822,10 @@ Kirigami.ScrollablePage {
                 stage = "check";
                 open();
                 StoandlClient.fetch(pairDialog, ["getConfig"], function (r) {
-                    // Cancelled while it was read: no pairing window behind a closed dialog.
-                    if (!pairDialog.opened || pairDialog.stage !== "check")
+                    // Cancelled while it was read: no pairing window behind a closed dialog. Not `opened`: that
+                    // is false until the open transition ends, and the answer often comes sooner, which left the
+                    // dialog spinning without ever calling Pair. A close during the read clears the stage.
+                    if (!pairDialog.visible || pairDialog.stage !== "check")
                         return;
                     var classic = ((r && r.values) || {})["classic.discover"];
                     if (classic === "false")
@@ -909,6 +911,7 @@ Kirigami.ScrollablePage {
                 }
             }
 
+            onAboutToHide: if (stage === "check") stage = ""
             onClosed: StoandlClient.stopPairPoll()
 
             ColumnLayout {
