@@ -664,7 +664,9 @@ class MockStoandl(dbus.service.Object):
         # (see the _*_for/_window helpers) so the period-aware GetHealthSummary/GetHealthSeries
         # (day/week/month + offset) all light up with realistic multi-day data. Global flags only:
         self.health = {
-            "hrAvailable": "yes",
+            # MOCK_NO_HRM=1: a watch without a heart-rate monitor (a Pebble Time), so no HR series and
+            # workouts without heart rate.
+            "hrAvailable": "no" if os.environ.get("MOCK_NO_HRM") == "1" else "yes",
             "sleepTypicalMin": 426,     # 30-day typical sleep (constant)
             "lastSync": "2 min ago",
         }
@@ -2247,7 +2249,8 @@ class MockStoandl(dbus.service.Object):
             return rows
         return []
 
-    # Workouts of day d: 1-3 a present day, the second one without heart rate (HR during activities off).
+    # Workouts of day d: 1-3 a present day, one of two or three without heart rate (HR during activities off),
+    # every one without a heart-rate monitor.
     # The daemon's row: start durationMin type steps distanceM kcal avgHr maxHr z1 z2 z3.
     _WORKOUTS = [("Walk", 7 * 60 + 30, 110, 80, 4, 104, (0.6, 0.1, 0.0)),
                  ("Run", 12 * 60 + 15, 160, 180, 11, 148, (0.15, 0.55, 0.25)),
@@ -2263,12 +2266,13 @@ class MockStoandl(dbus.service.Object):
             kind, at, spm, mpm, kpm, hr, zf = self._WORKOUTS[(o + i) % 3]
             dur = 15 + (o * 7 + i * 13) % 46
             start = midnight + (at + (o % 20)) * 60
-            if i == 1:
+            if i == 1 or self.health["hrAvailable"] != "yes":
                 h = ["", "", "", "", ""]
             else:
                 avg = hr + o % 7
                 h = [avg, avg + 15 + o % 9] + [int(dur * f) for f in zf]
             rows.append([start, dur, kind, spm * dur, mpm * dur, kpm * dur] + h)
+        rows.sort(key=lambda r: r[0])   # oldest first, as the daemon sorts them
         return rows
 
     # --- Daemon config (HOOK #10) ------------------------------------------

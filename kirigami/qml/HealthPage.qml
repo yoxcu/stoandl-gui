@@ -222,8 +222,9 @@ Kirigami.ScrollablePage {
         return t;
     }
     // activityRows plus what a delegate shows, so the delegate only reads modelData: the icon, "Run · 32 min ·
-    // 4.1 km", "7:42 AM · avg 142 · max 171 bpm" (the date first for a week or month) and each zone's share
-    // of the workout's minutes in a zone, with where it starts on the bar.
+    // 4.1 km", "7:42 AM · avg 142 · max 171 bpm" (the date first for a week or month), each zone's share
+    // of the workout's minutes in a zone, with where it starts on the bar, and whether the row offers the
+    // Health profile (no heart rate on a watch that has a heart-rate monitor; without one only the time).
     function workoutRows(rows, day) {
         return (rows || []).map(function (a) {
             var name = a.type === "Walk" ? "Walk" : a.type === "Run" ? "Run" : "Workout";
@@ -232,12 +233,13 @@ Kirigami.ScrollablePage {
             var when = page.fmtClock(a.start);
             if (!day) when = new Date(a.start * 1000).toLocaleDateString(Qt.locale(), "ddd d") + ", " + when;
             var inZones = a.zones[0] + a.zones[1] + a.zones[2];
+            var offersProfile = !a.hasHr && page.hrAvailable;
             return {
-                start: a.start, zones: a.zones, hasHr: a.hasHr,
+                start: a.start, zones: a.zones, hasHr: a.hasHr, offersProfile: offersProfile,
                 icon: a.type === "Walk" ? "stoandl-walk-symbolic" : a.type === "Run" ? "stoandl-run-symbolic" : "chronometer-symbolic",
                 title: parts.join(" · "),
-                detail: when + " · " + (a.hasHr ? "avg " + a.avgHr + " · max " + a.maxHr + " bpm"
-                                                 : "no heart rate (turn on HR during activities)"),
+                detail: a.hasHr ? when + " · avg " + a.avgHr + " · max " + a.maxHr + " bpm"
+                        : offersProfile ? when + " · no heart rate (turn on HR during activities)" : when,
                 zoneFrac: a.zones.map(function (m) { return inZones > 0 ? m / inZones : 0; }),
                 zoneStart: [0, a.zones[0], a.zones[0] + a.zones[1]].map(function (m) { return inZones > 0 ? m / inZones : 0; })
             };
@@ -324,7 +326,8 @@ Kirigami.ScrollablePage {
             console.log("stoandl-smoke: health workouts (" + page.periodType + ") " + page.workouts.length + ": "
                         + page.workouts.slice(0, 3).map(function (w) {
                 return w.title + " | " + w.detail + (w.hasHr ? " | zones " + w.zones.join("/") : ""); }).join(" ; ")
-                        + " · without HR " + page.workouts.filter(function (w) { return !w.hasHr; }).length);
+                        + " · without HR " + page.workouts.filter(function (w) { return !w.hasHr; }).length
+                        + " · offering the profile " + page.workouts.filter(function (w) { return w.offersProfile; }).length);
         }
         function logSpo2() {
             var st = page.isDay ? page.spo2Stats : page.spo2PeriodStats;
@@ -889,8 +892,9 @@ Kirigami.ScrollablePage {
                     id: workout
                     required property var modelData
                     Layout.fillWidth: true
-                    // Without a heart rate the row opens the Health profile, where HR during activities is.
-                    onClicked: if (!workout.modelData.hasHr) page.openHealthProfile()
+                    // Without a heart rate the row opens the Health profile, where HR during activities is
+                    // (inert on a watch without a heart-rate monitor).
+                    onClicked: if (workout.modelData.offersProfile) page.openHealthProfile()
                     Accessible.name: workout.modelData.title
                     Accessible.description: workout.modelData.detail
                     contentItem: RowLayout {
@@ -941,7 +945,7 @@ Kirigami.ScrollablePage {
                             }
                         }
                         Kirigami.Icon {
-                            visible: !workout.modelData.hasHr
+                            visible: workout.modelData.offersProfile
                             source: "go-next-symbolic"
                             implicitWidth: Kirigami.Units.iconSizes.small
                             implicitHeight: Kirigami.Units.iconSizes.small

@@ -377,7 +377,8 @@ header toolbar still built its buttons: keep a page's actions in place and chang
 `enabled` instead, as the Watch tab's Disconnect/Connect does.) Mock switches for the states a healthy
 mock never reaches: `MOCK_NO_WATCH=1` (paired, nothing connected), `MOCK_PAIR_PAUSE=bt|busy|slept`
 (each pairing window starts with that "can't discover" note), `MOCK_HB_UNKNOWN=1` (unverified heartbeat
-layout), `MOCK_FW_DOWNGRADE=1` (every sideload is a downgrade through recovery; the watch lists as
+layout), `MOCK_NO_HRM=1` (a watch without a heart-rate monitor: no HR series, workouts without heart rate that
+don't offer the Health profile), `MOCK_FW_DOWNGRADE=1` (every sideload is a downgrade through recovery; the watch lists as
 `recovery` while it is flashed there, like on the daemon; a flash's reboot lists it as `connecting` with
 ListWatches' `updating` set), `MOCK_FW_DOWNGRADE=drop` (the same, but the watch
 comes back on its normal firmware and the daemon reports the dropped downgrade as `failed:`),
