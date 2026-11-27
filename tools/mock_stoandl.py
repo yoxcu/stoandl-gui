@@ -2370,8 +2370,12 @@ class MockStoandl(dbus.service.Object):
             if err:
                 return f"error:{key}: {err}"
             token, v = v, readback   # e.g. weather.locations "Home:48:11" reads back as "Home:48.0:11.0"
+        before = self.config.get(key)
         self.config[key] = v
         self.ConfigChanged(key)
+        # PluginList's preferredFor follows the choice: the daemon pokes PluginsChanged when it moves.
+        if key == "plugins.preferred" and v != before:
+            self.PluginsChanged()
         tail = " (restart stoandl to apply)" if field["apply"] == "restart" else ""
         return f"ok:{key} = {token if token is not None else v}{tail}"
 
