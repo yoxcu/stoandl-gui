@@ -2794,6 +2794,8 @@ QVariant pluginRows(const QVariantList &records)
         m[QStringLiteral("description")] = f.value(3);
         m[QStringLiteral("sources")]     = f.value(4).split(QLatin1Char(','), Qt::SkipEmptyParts);
         m[QStringLiteral("actions")]     = f.value(5).split(QLatin1Char(','), Qt::SkipEmptyParts);
+        // The sources plugins.preferred chose it for (absent from an older daemon: none).
+        m[QStringLiteral("preferredFor")] = f.value(6).split(QLatin1Char(','), Qt::SkipEmptyParts);
         rows.append(m);
     }
     return rows;

@@ -157,6 +157,20 @@ def _complications_err(v):
     return None
 
 
+# plugins.preferred (the daemon's PreferredSources): category/item=<plugin uuid> entries, each source once.
+_PREFERRED = re.compile(r"([A-Za-z0-9_]+)/([A-Za-z0-9_]+)\s*=\s*([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})")
+
+
+def _preferred_err(v):
+    entries = _list_decode(v)
+    if any(not _PREFERRED.fullmatch(e) for e in entries):
+        return ("expected category/item=<plugin uuid> entries "
+                "(e.g. weather/location=00000000-0000-0000-0001-000000000002)")
+    sources = [_PREFERRED.fullmatch(e)[1] + "/" + _PREFERRED.fullmatch(e)[2] for e in entries]
+    twice = next((x for x in sources if sources.count(x) > 1), None)
+    return f"{twice} is named twice" if twice else None
+
+
 def _http_url_err(v):
     if v == "":
         return "cannot be empty"
@@ -173,6 +187,7 @@ CONFIG_CHECKS = {
     "voice.url": lambda v: (_http_url_err(v) if v else None, v),
     "tts.url": lambda v: (_http_url_err(v) if v else None, v),
     "plugins.complications": lambda v: (_complications_err(v), v),
+    "plugins.preferred": lambda v: (_preferred_err(v), v),
 }
 
 # Combo options whose stoandl.conf token (ConfigSchema.kt's ConfigChoice token) isn't the label
@@ -2726,7 +2741,8 @@ class MockStoandl(dbus.service.Object):
 
     # --- Plugins and app permissions ---------------------------------------
     # The daemon's built-ins as PluginList lists them (libpebble3's BuiltInPlugins, stoandl's Weather and
-    # Preferences), built-ins first and by name, then a .pbw's plugin.
+    # Preferences), built-ins first and by name, then the .pbw plugins: a second weather plugin (upstream's
+    # met-weather) gives Apps & Faces its Preferred plugins row.
     MOCK_PLUGINS = [
         ("00000000-0000-0000-0001-000000000004", "builtin", "Calendar", "Upcoming events from the phone's calendars, soonest first.", "calendar/event", ""),
         ("00000000-0000-0000-0001-000000000008", "builtin", "Find My Phone", "Ring the phone from the watch to find it.", "phone/find_my_phone", "ring,stop"),
@@ -2736,12 +2752,19 @@ class MockStoandl(dbus.service.Object):
         ("00000000-0000-0000-0001-000000000006", "builtin", "Watch Settings", "The watch's own settings, readable and changeable.", "watch/switch_setting,watch/number_setting,watch/text_setting,watch/app_setting", "set_on,set_value"),
         ("00000000-0000-0000-0001-000000000007", "builtin", "Watch State", "List and launch the apps and watchfaces in the locker.", "watch/app", "launch_app,launch_previous_app"),
         ("00000000-0000-0000-0001-000000000002", "builtin", "Weather", "Current conditions and forecast for the user's saved weather locations.", "weather/location", ""),
+        ("d8e4c1a2-5b3f-4e7a-9c10-2f6b8a4d3e91", "pbw", "Met Weather", "Forecasts from the Norwegian Meteorological Institute.", "weather/location", ""),
         ("2c4b7f10-9a3d-4e6b-8f21-5d0c7e9a1b34", "pbw", "Stocks", "Share prices for the tickers the user picked.", "finance/stock", ""),
     ]
 
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def PluginList(self):
-        return [rec(*p) for p in self.MOCK_PLUGINS]
+        # The 7th column: the sources plugins.preferred chose this plugin for (PluginControl.list's preferredFor).
+        chosen = {}
+        for e in _list_decode(self.config.get("plugins.preferred", "")):
+            m = _PREFERRED.fullmatch(e)
+            if m:
+                chosen[f"{m[1]}/{m[2]}"] = m[3].lower()
+        return [rec(*p, ",".join(s for s in p[4].split(",") if s and chosen.get(s) == p[0])) for p in self.MOCK_PLUGINS]
 
     @dbus.service.method(IFACE, in_signature="sss", out_signature="s")
     def PluginRead(self, category, item, plugin):
@@ -2758,7 +2781,10 @@ class MockStoandl(dbus.service.Object):
                 "temperature": {"shortText": {"text": "14°C"}, "numericValue": {"value": 14.0, "unit": "°C"}},
                 "hourly_temperature": {"series": series},
             }}
-            return "ok:" + json.dumps({"pluginUuid": "00000000-0000-0000-0001-000000000002", "validUntilMs": None,
+            # The plugin that answers: the one named, else plugins.preferred's choice, else the built-in.
+            chosen = plugin or next((m[3] for m in map(_PREFERRED.fullmatch, _list_decode(self.config.get("plugins.preferred", "")))
+                                     if m and (m[1], m[2]) == ("weather", "location")), "00000000-0000-0000-0001-000000000002")
+            return "ok:" + json.dumps({"pluginUuid": chosen, "validUntilMs": None,
                                        "instances": [instance]}, ensure_ascii=False)
         if category == "preferences":
             return "ok:" + json.dumps({"pluginUuid": "00000000-0000-0000-0001-000000000009", "validUntilMs": None,

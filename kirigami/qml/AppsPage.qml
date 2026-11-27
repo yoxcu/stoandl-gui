@@ -5,6 +5,7 @@ import QtQuick.Dialogs as Dialogs
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 import org.stoandl.gui
+import "ConfList.js" as ConfList
 
 Kirigami.ScrollablePage {
     id: page
@@ -44,6 +45,19 @@ Kirigami.ScrollablePage {
     readonly property bool pluginsOn: plugins.length > 0
     // Plugins not served by an extension (an extension's plugin is part of its own row).
     readonly property var appPlugins: plugins.filter(function (p) { return p.kind !== "extension"; })
+    // Sources more than one plugin serves, the only ones with a choice to make: [{source, plugins[]}], in the
+    // order PluginList names them (built-ins first).
+    readonly property var sharedSources: {
+        const by = {}
+        const order = []
+        plugins.forEach(function (p) {
+            p.sources.forEach(function (s) {
+                if (!by[s]) { by[s] = []; order.push(s) }
+                by[s].push(p)
+            })
+        })
+        return order.filter(function (s) { return by[s].length > 1 }).map(function (s) { return { source: s, plugins: by[s] } })
+    }
 
     readonly property bool extSegment: segment === "ext"
 
@@ -77,6 +91,40 @@ Kirigami.ScrollablePage {
         var r = StoandlClient.permSet(group.appUuid, "", "later");
         page.toast(r.ok ? "Won't ask about " + group.appName + " for now" : "Couldn't put off: " + (r.tail || r.kind));
         StoandlClient.refreshPlugins();
+    }
+
+    // --- Preferred plugins (plugins.preferred: category/item=<uuid> entries) ---
+    /** The uuid plugins.preferred names for [source], "" for none (automatic). */
+    function preferredUuid(source) {
+        var entry = ConfList.decode(preferredKey.value).find(function (e) {
+            return e.replace(/\s*=.*/, "") === source; });
+        return entry ? entry.replace(/^[^=]*=\s*/, "").toLowerCase() : "";
+    }
+    /** What answers [shared] now: the chosen plugin's name, else automatic (a chosen one not installed says so). */
+    function preferredLabel(shared) {
+        var uuid = page.preferredUuid(shared.source);
+        if (uuid === "") return "Automatic";
+        var p = shared.plugins.find(function (x) { return x.uuid.toLowerCase() === uuid; });
+        return p ? p.name : "Not installed";
+    }
+    /** Write [source]'s choice ("" = automatic), keeping every other source's entry. */
+    function setPreferred(source, uuid) {
+        var entries = ConfList.decode(preferredKey.value).filter(function (e) {
+            return e.replace(/\s*=.*/, "") !== source; });
+        if (uuid !== "") entries.push(source + "=" + uuid);
+        // A stored value re-reads the list (preferredKey's onValueChanged): the daemon has applied it by then.
+        var r = preferredKey.setValue(ConfList.encode(entries));
+        if (!r.ok) page.toast("Couldn't choose the plugin: " + (r.tail || r.kind));
+        return r;
+    }
+    function choosePreferred(shared) {
+        var options = ["Automatic (built-in first)"].concat(shared.plugins.map(function (p) { return p.name; }));
+        var uuid = page.preferredUuid(shared.source);
+        var current = uuid === "" ? 0 : 1 + shared.plugins.findIndex(function (p) { return p.uuid.toLowerCase() === uuid; });
+        extPickerLoader.active = true;
+        extPickerLoader.item.choose(shared.source, options, current, function (index) {
+            page.setPreferred(shared.source, index === 0 ? "" : shared.plugins[index - 1].uuid);
+        });
     }
 
     function pluginKindLabel(kind) {
@@ -211,6 +259,7 @@ Kirigami.ScrollablePage {
                 StoandlClient.setConfig("plugins.enabled", "false");
             });
         }
+        page.smokePreferred();
         // "Restore default order" asks first (Main.confirm); Cancel leaves the order alone.
         var dlg = applicationWindow().confirm("Restore default order", "smoke", "Restore", "", function () {
             console.log("stoandl-smoke: restore order confirmed (unexpected)");
@@ -253,6 +302,31 @@ Kirigami.ScrollablePage {
             applicationWindow().smokeWhenIdle(function () {
                 var again = page.extensions.find(function (e) { return e.name === ext.name; }) || {};
                 console.log("stoandl-smoke: ext " + ext.name + " after Restart " + again.runtimeState);
+            });
+        });
+    }
+    // The Preferred plugins rows, and (mock only) weather/location's picker: the second weather plugin picked,
+    // the list then naming it preferred, and Automatic again.
+    function smokePreferred() {
+        console.log("stoandl-smoke: preferred plugins " + page.sharedSources.map(function (s) {
+            return s.source + "=" + page.preferredLabel(s) + " of " + s.plugins.map(function (p) { return p.name; }).join(" | ");
+        }).join(" · "));
+        var weather = page.sharedSources.find(function (s) { return s.source === "weather/location"; });
+        if (!weather || StoandlClient.daemonVersion.indexOf("mock") !== 0) return;
+        var win = applicationWindow();
+        page.choosePreferred(weather);
+        var picker = extPickerLoader.item;
+        var other = weather.plugins.findIndex(function (p) { return p.kind !== "builtin"; });
+        console.log("stoandl-smoke: preferred picker '" + picker.title + "' [" + picker.options.join(" | ") + "] current=" + picker.currentIndex);
+        picker.pick(1 + other);
+        win.smokeWhenIdle(function () {
+            var chosen = page.plugins.find(function (p) { return p.uuid === weather.plugins[other].uuid; }) || {};
+            console.log("stoandl-smoke: preferred weather/location -> " + page.preferredLabel(weather)
+                        + " · " + chosen.name + " preferredFor=" + (chosen.preferredFor || []).join(",")
+                        + " · stored '" + preferredKey.value + "'");
+            page.setPreferred("weather/location", "");
+            win.smokeWhenIdle(function () {
+                console.log("stoandl-smoke: preferred weather/location back to " + page.preferredLabel(weather));
             });
         });
     }
@@ -680,6 +754,7 @@ Kirigami.ScrollablePage {
                         + (modelData.description !== "" ? modelData.description + " · " : "")
                         + (modelData.sources.length ? "data: " + modelData.sources.join(", ") : "")
                         + (modelData.actions.length ? (modelData.sources.length ? " · " : "") + "actions: " + modelData.actions.join(", ") : "")
+                        + ((modelData.preferredFor || []).length ? " · preferred for " + modelData.preferredFor.join(", ") : "")
                     trailing: QQC2.ToolButton {
                         visible: pluginRow.modelData.kind === "pbw"
                         icon.name: "configure-symbolic"
@@ -688,6 +763,29 @@ Kirigami.ScrollablePage {
                         QQC2.ToolTip.visible: hovered
                         onClicked: page.doConfig({ uuid: pluginRow.modelData.uuid })
                     }
+                }
+            }
+        }
+
+        // --- Preferred plugins: a source more than one plugin serves (plugins.preferred) ---
+        FormCard.FormHeader {
+            visible: StoandlClient.daemonUp && page.extSegment && page.sharedSources.length > 0
+            title: "Preferred plugins"
+        }
+        FormCard.FormCard {
+            visible: StoandlClient.daemonUp && page.extSegment && page.sharedSources.length > 0
+            Repeater {
+                model: page.sharedSources
+                delegate: FormOptionRow {
+                    required property var modelData
+                    text: modelData.source
+                    value: preferredKey.known ? page.preferredLabel(modelData) : ""
+                    locked: !preferredKey.known
+                    description: modelData.source === "weather/location"
+                        ? "Answers apps, and feeds the watch's Weather app and pins instead of Open-Meteo for the places it has"
+                        : "Answers apps that read it without naming a plugin"
+                    help: preferredKey.help
+                    onActivated: page.choosePreferred(modelData)
                 }
             }
         }
@@ -784,6 +882,12 @@ Kirigami.ScrollablePage {
 
     AppPermissionsDialog { id: permDialog }
     ConfigKey { id: pluginsKey; key: "plugins.enabled" }
+    // The Preferred plugins rows' list key; a change from elsewhere (CLI, Settings) re-reads preferredFor.
+    ConfigKey {
+        id: preferredKey
+        key: "plugins.preferred"
+        onValueChanged: if (page.visible) StoandlClient.refreshPlugins()
+    }
 
     // --- remove app/face confirmation --------------------------------------
     Kirigami.PromptDialog {
@@ -1045,7 +1149,7 @@ Kirigami.ScrollablePage {
         ]
     }
 
-    // The extension settings' enum picker (extConfigDialog.pick), built on first use.
+    // The page's one picker (extConfigDialog.pick, the Preferred plugins rows), built on first use.
     Loader {
         id: extPickerLoader
         active: false
