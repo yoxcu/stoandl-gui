@@ -674,9 +674,10 @@ class MockStoandl(dbus.service.Object):
         return str(int(d)) if d == int(d) else f"{d:.2f}"
 
     def _heartbeat_metrics(self):
-        # The whole record of a fw >= 4.33 watch (567 B / v3, unchanged through 4.38.2): its 101 metrics
+        # The whole record of a fw >= 4.46 watch (569 B / v3, unchanged through 4.47.3): its 102 metrics
         # in wire order (analytics.def declaration order, the daemon's HeartbeatLayouts.METRICS), so
         # every group the Heartbeat page can meet appears — including v3's unexpected_/i2c_/drv_.
+        # 4.45 dropped sifli_ipc_not_idle_count and 4.46 task_cpu_pulse_pct, so neither is here.
         # Built the way HeartbeatMetrics() formats them: `value` = raw / scale through fmtNum (so
         # 3919/1000 is "3.92", not "3.919"), `raw` the undivided wire integer, `text` only for strings.
         def num(name, raw, scale=1):
@@ -690,7 +691,7 @@ class MockStoandl(dbus.service.Object):
             num("stack_free_kernel_main_bytes", 1840), num("stack_free_kernel_background_bytes", 1112),
             num("stack_free_newtimers_bytes", 604), num("stack_free_app_syscall_bytes", 1432),
             num("stack_free_worker_syscall_bytes", 1500), num("utc_offset_s", 7200),
-            txt("fw_version", "v4.38.2"), num("last_reboot_reason", 0), num("uptime_s", 268400),
+            txt("fw_version", "v4.47.3"), num("last_reboot_reason", 0), num("uptime_s", 268400),
             num("battery_soc_pct", 7250, 100), num("battery_soc_pct_drop", 120, 100),
             num("battery_voltage", 3919, 1000), num("battery_voltage_delta", -12, 1000),
             num("battery_tte_s", 828000), num("battery_charge_time_ms", 0),
@@ -703,11 +704,11 @@ class MockStoandl(dbus.service.Object):
             num("gesture_double_tap_count", 1), num("touch_driver_wake_cnt", 9),
             num("cpu_running_pct", 1240, 100), num("cpu_sleep0_pct", 6120, 100),
             num("cpu_sleep1_pct", 2410, 100), num("cpu_sleep2_pct", 230, 100),
-            num("sifli_ipc_not_idle_count", 0), num("task_cpu_kernel_main_pct", 310, 100),
+            num("task_cpu_kernel_main_pct", 310, 100),
             num("task_cpu_kernel_background_pct", 45, 100), num("task_cpu_worker_pct", 0, 100),
             num("task_cpu_app_pct", 240, 100), num("task_cpu_bt_host_pct", 190, 100),
             num("task_cpu_bt_controller_pct", 120, 100), num("task_cpu_bt_hci_pct", 30, 100),
-            num("task_cpu_new_timers_pct", 20, 100), num("task_cpu_pulse_pct", 5, 100),
+            num("task_cpu_new_timers_pct", 20, 100),
             num("task_cpu_idle_pct", 9040, 100), num("accel_sample_count", 180000), num("accel_shake_count", 4),
             num("accel_double_tap_count", 0), num("accel_peek_count", 2),
             num("notification_received_count", 12), num("notification_received_dnd_count", 3),
@@ -734,6 +735,8 @@ class MockStoandl(dbus.service.Object):
             num("battery_temp_c", 27500, 1000), num("i2c_transfer_error_count", 0),
             num("ble_conn_itvl_other_time_ms", 200000), num("drv_init_fail_flags", 0),
             num("battery_soc_pct_min", 7150, 100), num("touch_gated_touchdown_count", 6),
+            num("display_update_count", 5400), num("display_flush_time_ms", 21000),
+            num("touch_driver_awake_time_ms", 64000),
         ]
 
     @dbus.service.method(IFACE, in_signature="s", out_signature="s")
@@ -748,10 +751,11 @@ class MockStoandl(dbus.service.Object):
         ts = now - (now % 3600)
         build = "1a1f6be63bcc7823adfc00ea9d05012478e6ad44"
         if os.environ.get("MOCK_HB_UNKNOWN") == "1":
-            # A layout stoandl hasn't verified yet (a firmware newer than its table).
-            return "ok:" + rec(ts, ts + 60, 575, 4, build, "v4.39.0", 0, 0)
+            # A layout stoandl hasn't verified yet: PebbleOS main after 4.47.3 (ram_used_ms inserted),
+            # which no release tag has yet.
+            return "ok:" + rec(ts, ts + 60, 573, 3, build, "v4.47.0-1003-gf83fae35", 0, 0)
         m = self._heartbeat_metrics()
-        return "ok:" + rec(ts, ts + 60, 567, 3, build, "v4.38.2", 1, len(m))
+        return "ok:" + rec(ts, ts + 60, 569, 3, build, "v4.47.3", 1, len(m))
 
     @dbus.service.method(IFACE, in_signature="s", out_signature="as")
     def HeartbeatMetrics(self, watch):
