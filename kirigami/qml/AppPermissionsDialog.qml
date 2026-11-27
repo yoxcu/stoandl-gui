@@ -21,6 +21,8 @@ Kirigami.Dialog {
     // This app's AppDataUsage rows over 30 days (per domain) and its last 10 PluginActionLog rows.
     property var network: []
     property var actions: []
+    // Whether network and actions are this app's answer yet: the dialog is reused, so openFor() empties them.
+    property bool usageLoaded: false
     // Waiting requests not yet put off (PermPending's seen flag), which "Ask later" applies to.
     property int unseenWaiting: 0
     // Permissions the app says it needs to work that it doesn't have: waiting for an answer, or denied.
@@ -39,12 +41,16 @@ Kirigami.Dialog {
         dialog.appUuid = uuid;
         dialog.appTitle = title;
         dialog.pluginsOn = pluginsOn;
+        // Not the last app's domains and actions while this one's are read.
+        dialog.network = [];
+        dialog.actions = [];
+        dialog.usageLoaded = false;
         reload();
         open();
     }
 
     function reload() {
-        if (!StoandlClient.daemonUp || appUuid === "") { rows = []; unseenWaiting = 0; network = []; actions = []; return; }
+        if (!StoandlClient.daemonUp || appUuid === "") { rows = []; unseenWaiting = 0; network = []; actions = []; usageLoaded = false; return; }
         rows = StoandlClient.permList(appUuid);
         unseenWaiting = StoandlClient.permPending().filter(function (r) {
             return r.appUuid === dialog.appUuid && !r.seen;
@@ -54,6 +60,7 @@ Kirigami.Dialog {
             if (uuid !== dialog.appUuid) return;
             dialog.network = r[0].filter(function (u) { return u.appUuid === uuid; });
             dialog.actions = r[1].slice(0, 10);
+            dialog.usageLoaded = true;
         });
     }
 
@@ -265,7 +272,7 @@ Kirigami.Dialog {
             what: "network use"
         }
         QQC2.Label {
-            visible: dialog.network.length === 0 && !usageError.failed
+            visible: dialog.usageLoaded && dialog.network.length === 0 && !usageError.failed
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
             wrapMode: Text.WordWrap
