@@ -349,7 +349,8 @@ through its confirm and English: `stoandl-smoke: language use|duplicate|fifth in
 (all only with a watch connected),
 logs the known watches' case swatches as drawn (`stoandl-smoke: watch cases <name>=<fill>/<accent>/<shape>`), hands the pairing dialog the
 daemon's search states (the bare `pending:`, a pause note, a timeout's hint and Retry) and (mock only)
-opens it with Bluetooth Classic off, pushes `BatteryPage` even with no watch connected, walks
+opens it with Bluetooth Classic off, pushes `BatteryPage` even with no watch connected and logs its Watchfaces
+card as drawn (`stoandl-smoke: battery faces <name>=<%/h over h>[ few][ now] bar=… icon=0|1`), walks
 Disconnect → Connect and (mock only) the mute chip's Resume and a switch to the other known watch with
 its row's Connect and back (`stoandl-smoke: switch watch to …`); with the daemon down the tick logs
 `daemonState` and presses "Start daemon". The

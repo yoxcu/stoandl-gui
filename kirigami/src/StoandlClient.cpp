@@ -503,6 +503,31 @@ QVariantList StoandlClient::batteryPower(const QString &watch, qlonglong sinceEp
     return read(QStringLiteral("batteryPower"), {watch, sinceEpoch}).toList();
 }
 
+namespace {
+QVariant batteryWatchfaceRows(const Status &s)
+{
+    QVariantList out;
+    if (!s.ok())
+        return out;
+    // tail = newline-joined "uuid\tname\thours\tdropPerHour\tlastSeen\tfew\tcurrent" (most hours first).
+    const QStringList rows = s.tail.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    out.reserve(rows.size());
+    for (const QString &row : rows) {
+        const QStringList f = row.split(QLatin1Char('\t'));
+        QVariantMap p;
+        p[QStringLiteral("uuid")]        = f.value(0);
+        p[QStringLiteral("name")]        = f.value(1);                 // may be empty
+        p[QStringLiteral("hours")]       = f.value(2).toDouble();      // hours counted for the face
+        p[QStringLiteral("dropPerHour")] = f.value(3).toDouble();      // measured SoC % per hour
+        p[QStringLiteral("lastSeen")]    = f.value(4).toLongLong();
+        p[QStringLiteral("few")]         = f.value(5) == QLatin1String("1");  // under six hours
+        p[QStringLiteral("current")]     = f.value(6) == QLatin1String("1");  // the face on the wrist now
+        out.append(p);
+    }
+    return out;
+}
+} // namespace
+
 QVariantMap StoandlClient::connectWatch(const QString &n)  { return statusMap(callStatus(QStringLiteral("Connect"), {n})); }
 QVariantMap StoandlClient::disconnectWatch()               { return statusMap(callStatus(QStringLiteral("Disconnect"))); }
 QVariantMap StoandlClient::pair()                          { return statusMap(callStatus(QStringLiteral("Pair"))); }
@@ -2909,6 +2934,7 @@ const ReadSpec *readSpec(const QString &name)
         { QStringLiteral("batteryHistory"),   { "BatteryHistory",    nullptr,  "sx", nullptr,          batteryHistoryRows } },
         { QStringLiteral("batteryActivity"),  { "BatteryActivity",   nullptr,  "sx", nullptr,          batteryActivityRows } },
         { QStringLiteral("batteryPower"),     { "BatteryPower",      nullptr,  "sx", nullptr,          batteryPowerRows } },
+        { QStringLiteral("batteryWatchfaces"), { "BatteryWatchfaces", nullptr, "sx", nullptr,          batteryWatchfaceRows } },
         { QStringLiteral("taskStatus"),       { "TaskStatus",        nullptr,  "s",  nullptr,          statusVariant } },
         { QStringLiteral("listWatches"),      { "ListWatches",       nullptr,  "",   watchRows,        nullptr } },
         { QStringLiteral("bluetoothStatus"),  { "BluetoothStatus",   nullptr,  "",   nullptr,          statusVariant } },

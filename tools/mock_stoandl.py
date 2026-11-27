@@ -806,6 +806,24 @@ class MockStoandl(dbus.service.Object):
         body = "\n".join(rec(cat, round(total_drop * w, 2), round(w * 100.0, 1)) for cat, w in weights)
         return "ok:" + body
 
+    @dbus.service.method(IFACE, in_signature="sx", out_signature="s")
+    def BatteryWatchfaces(self, watch, sinceEpoch):
+        # Measured drain per face: uuid\tname\thours\tdropPerHour\tlastSeen\tfew\tcurrent, most
+        # hours first. The uuids are the mock locker's faces, so the GUI's icons resolve (Isotime has
+        # none: the generic-glyph fallback); Isotime is under six hours (few), Kalk the face on now.
+        if self.config.get("battery.heartbeat") == "false":
+            return "notready:battery capture disabled"
+        if self._resolve_connected(watch) is None:
+            return "ok:"
+        now = int(time.time())
+        span_h = max(1.0, min(now - int(sinceEpoch), 30 * 86400) / 3600.0)
+        faces = [("5e5da3f1", "Kalk", 0.55 * span_h, 1.42, now - 600, 1),
+                 ("d2cd8de2", "Beam Up", 0.30 * span_h, 1.87, now - 2 * 86400 if span_h > 48 else now - 6 * 3600, 0),
+                 ("3af56a2b", "Isotime", min(4.0, 0.1 * span_h), 2.61, now - 3 * 3600, 0)]
+        rows = [rec(u, n, f"{h:.1f}", f"{r:.2f}", seen, 1 if h < 6 else 0, cur)
+                for u, n, h, r, seen, cur in sorted(faces, key=lambda f: -f[2])]
+        return "ok:" + "\n".join(rows)
+
     # --- Debug → Heartbeat -------------------------------------------------
     # The raw hourly analytics record (native_heartbeat_record) decoded in full. See
     # docs/heartbeat-metrics.md in the daemon repo for the metric map. Set

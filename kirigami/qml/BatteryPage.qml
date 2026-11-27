@@ -25,6 +25,9 @@ Kirigami.ScrollablePage {
     property var activity: []         // [{ts, drop, notif, notifDnd}] oldest first (drop-per-interval)
     property double maxDrop: 0        // largest interval drop in the window (bar-chart y-scale)
     property var power: []            // [{category, estDrainPct, share}] largest share first (pie)
+    // [{uuid, name, hours, dropPerHour, lastSeen, few, current, label, detail, frac}] most hours first;
+    // label/detail/frac are computed in reload() (frac: the bar, scaled to the worst face).
+    property var faces: []
     property double nowSec: 0
     property double rangeStart: 0
     // Precomputed x-axis ticks [{frac, text}] — computed in reload() so the Repeater delegate reads
@@ -59,7 +62,8 @@ Kirigami.ScrollablePage {
         ];
         var since = Math.floor(page.rangeStart);
         StoandlClient.fetch(page, [["batteryInsights", ""], ["batteryHistory", "", since],
-                                   ["batteryActivity", "", since], ["batteryPower", "", since]], function (r) {
+                                   ["batteryActivity", "", since], ["batteryPower", "", since],
+                                   ["batteryWatchfaces", "", since]], function (r) {
             page.insights = r[0];
             page.history = r[1];
             // Set maxDrop before activity so the bar Canvas (repaints on activityChanged) has a current scale.
@@ -71,6 +75,15 @@ Kirigami.ScrollablePage {
             var pw = r[3];
             for (var j = 0; j < pw.length; ++j) pw[j].color = page.sliceColor(pw[j].category, j);
             page.power = pw;
+            var fs = r[4];
+            var worst = 0;
+            for (var k = 0; k < fs.length; ++k) worst = Math.max(worst, fs[k].dropPerHour);
+            for (var m = 0; m < fs.length; ++m) {
+                fs[m].label = fs[m].name !== "" ? fs[m].name : fs[m].uuid;
+                fs[m].detail = fs[m].dropPerHour.toFixed(1) + " %/h over " + Math.round(fs[m].hours) + " h";
+                fs[m].frac = worst > 0 ? fs[m].dropPerHour / worst : 0;
+            }
+            page.faces = fs;
         });
     }
 
@@ -127,6 +140,17 @@ Kirigami.ScrollablePage {
         function onDaemonUpChanged() { if (StoandlClient.daemonUp) page.reload(); }
     }
     Component.onCompleted: page.reload()
+
+    // The Watchfaces card as drawn, for the WatchPage's smoke hook: "<label>=<detail>[ few][ now] icon=<0|1>".
+    function smokeFaces() {
+        var out = [];
+        for (var i = 0; i < faceRows.count; ++i) {
+            var row = faceRows.itemAt(i), f = row.modelData;
+            out.push(f.label + "=" + f.detail + (f.few ? " few" : "") + (f.current ? " now" : "")
+                     + " bar=" + f.frac.toFixed(2) + " icon=" + (row.iconUrl !== "" ? 1 : 0));
+        }
+        return out.join(", ");
+    }
     // Battery capture's main switch, offered when both captures are off (notready:).
     ConfigKey { id: heartbeatKey; key: "battery.heartbeat" }
 
@@ -587,6 +611,112 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
+        }
+
+        // ── Watchfaces: measured drain per face ───────────────────────────
+        FormCard.FormHeader { title: "Watchfaces" }
+        FormCard.FormCard {
+            Layout.fillWidth: true
+            FormCard.AbstractFormDelegate {
+                background: null
+                contentItem: ColumnLayout {
+                    spacing: Kirigami.Units.largeSpacing
+
+                    Kirigami.PlaceholderMessage {
+                        Layout.fillWidth: true
+                        visible: page.faces.length < 1
+                        icon.name: "preferences-desktop-theme-symbolic"
+                        text: "No watchface hours yet"
+                        explanation: "Needs PebbleOS 4.39 or later, which names the face in every hourly heartbeat."
+                    }
+
+                    Repeater {
+                        id: faceRows
+                        model: page.faces
+                        delegate: RowLayout {
+                            id: faceRow
+                            required property var modelData
+                            // The face's menu-icon PNG (file:// URL) once StoandlClient has it; "" → a glyph.
+                            property string iconUrl: ""
+                            Component.onCompleted: faceRow.iconUrl = StoandlClient.appIcon(faceRow.modelData.uuid)
+                            Connections {
+                                target: StoandlClient
+                                function onAppIconChanged(uuid, url) { if (uuid === faceRow.modelData.uuid) faceRow.iconUrl = url; }
+                            }
+                            Layout.fillWidth: true
+                            spacing: Kirigami.Units.largeSpacing
+                            opacity: modelData.few ? 0.6 : 1.0
+
+                            Item {
+                                implicitWidth: Kirigami.Units.iconSizes.large
+                                implicitHeight: Kirigami.Units.iconSizes.large
+                                Layout.alignment: Qt.AlignTop
+                                Image {
+                                    id: faceIcon
+                                    anchors.centerIn: parent
+                                    width: Math.min(implicitWidth * 2, parent.width)
+                                    height: Math.min(implicitHeight * 2, parent.height)
+                                    source: faceRow.iconUrl
+                                    visible: faceRow.iconUrl !== "" && status === Image.Ready
+                                    fillMode: Image.PreserveAspectFit
+                                    smooth: false
+                                    asynchronous: true
+                                }
+                                Kirigami.Icon {
+                                    anchors.centerIn: parent
+                                    width: Kirigami.Units.iconSizes.medium
+                                    height: Kirigami.Units.iconSizes.medium
+                                    visible: !faceIcon.visible
+                                    source: "preferences-desktop-theme-symbolic"
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: Kirigami.Units.smallSpacing
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Kirigami.Units.smallSpacing
+                                    QQC2.Label {
+                                        Layout.fillWidth: true
+                                        text: faceRow.modelData.label
+                                        elide: Text.ElideRight
+                                    }
+                                    StatusChip {
+                                        visible: faceRow.modelData.current
+                                        label: "now"
+                                        tint: Kirigami.Theme.positiveTextColor
+                                    }
+                                }
+                                // Bar: this face's %/h against the worst face's.
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Kirigami.Units.smallSpacing * 2
+                                    radius: height / 2
+                                    color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.1)
+                                    Rectangle {
+                                        width: parent.width * faceRow.modelData.frac
+                                        height: parent.height
+                                        radius: parent.radius
+                                        color: Kirigami.Theme.neutralTextColor
+                                    }
+                                }
+                                QQC2.Label {
+                                    Layout.fillWidth: true
+                                    text: faceRow.modelData.detail + (faceRow.modelData.few ? " · few hours" : "")
+                                    font: Kirigami.Theme.smallFont
+                                    opacity: 0.7
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        FormCard.FormSectionText {
+            visible: page.faces.length >= 1
+            text: "Measured hourly drain while each face was on the wrist; other use in those hours counts too."
         }
 
         // ── Headline stats ────────────────────────────────────────────────
