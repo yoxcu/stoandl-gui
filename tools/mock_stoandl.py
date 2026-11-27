@@ -341,10 +341,10 @@ class MockStoandl(dbus.service.Object):
         # Watch advanced settings (ListWatchPrefs / SetWatchPref). This MIRRORS the real daemon's
         # WatchPrefsControl.list() record EXACTLY so the GUI is exercised against the true contract:
         #   id \t type \t current \t default \t allowed \t flags \t name \t description
-        # type ∈ {bool, number, enum, quicklaunch, color, schedule}; `allowed` is PIPE-separated (the
+        # type ∈ {bool, number, enum, quicklaunch, color, time, schedule, quietslot}; `allowed` is PIPE-separated (the
         # real daemon joins option/range lists with '|', NOT ','); enum current/allowed use DISPLAY
         # names; number current/default carry the unit ("3000 ms"); quicklaunch current is an app name
-        # / "off" / a raw uuid; color is "0xRRGGBB"; schedule is a 24 h "HH:MM-HH:MM" window (allowed is
+        # / "off" / a raw uuid; color is "0xRRGGBB"; time is a 24 h "HH:MM"; schedule is a 24 h "HH:MM-HH:MM" window (allowed is
         # that literal); flags carries "debug" for advanced/debug-only prefs (ListWatchPrefs adds "needsfw"
         # from `minFw` against MOCK_FW). The ids match libpebble3's
         # WatchPref ids so the GUI's category grouping (keyed on id) applies. The daemon lists prefs in
@@ -392,6 +392,20 @@ class MockStoandl(dbus.service.Object):
              "allowed": "RRGGBB|Red|Orange|Yellow|Lime|Green|Cyan|Blue|Purple|Magenta|Pink|Warm White|Cool White",
              "flags": "", "name": "Backlight Color",
              "description": "LED color used when the backlight is on (color watches only)"},
+            # The night colour of PebbleOS 4.42 and its two times (type time, HH:MM). With weather.enabled and
+            # weather.backlight_sun_times on (their schema defaults) the GUI locks the times: stoandl sets them.
+            {"id": "lightColorDayNightEnabled", "type": "bool", "current": "true", "default": "false",
+             "allowed": "true|false", "flags": "", "name": "Change Backlight Color at Night",
+             "description": "Use a different backlight color between sunset and sunrise (color-backlight watches only)",
+             "minFw": "4.42"},
+            {"id": "lightColorNight", "type": "color", "current": "0xFF7F00", "default": "0xFFBFA2",
+             "allowed": "RRGGBB|Red|Orange|Yellow|Lime|Green|Cyan|Blue|Purple|Magenta|Pink|Warm White|Cool White",
+             "flags": "", "name": "Night Backlight Color",
+             "description": "LED color used at night when \"Change Backlight Color at Night\" is on", "minFw": "4.42"},
+            {"id": "lightColorSunriseMinute", "type": "time", "current": "06:12", "default": "06:00",
+             "allowed": "HH:MM", "flags": "", "name": "Sunrise Time", "description": "", "minFw": "4.42"},
+            {"id": "lightColorSunsetMinute", "type": "time", "current": "21:03", "default": "18:00",
+             "allowed": "HH:MM", "flags": "", "name": "Sunset Time", "description": "", "minFw": "4.42"},
             # The two text sizes keep libpebble3's descriptions; the daemon renames them (both are "Text
             # Size" upstream) and moves its firmware note into the help column (watch-pref-text.tsv).
             {"id": "systemTextSize", "type": "enum", "current": "Default", "default": "Default",
@@ -1673,6 +1687,18 @@ class MockStoandl(dbus.service.Object):
             action = next((a for a in QL_ALLOWED.split("|")[1:-1]
                            if re.sub(r"[\s_-]", "", a).lower() == re.sub(r"[\s_-]", "", t).lower()), None)
             cur = "off" if t.lower() in ("", "off", "none", "disabled") else (action or t)
+        elif p["type"] == "time":
+            # WatchPrefsControl.parseTime(): HH:MM (24 h) or a plain minute count, listed back as HH:MM.
+            if re.fullmatch(r"[+-]?\d+", t):
+                n = int(t)
+                if not 0 <= n <= 1439:
+                    return f"error:{pref_id} must be 0..1439 (got {n})"
+            else:
+                m = re.fullmatch(r"(\d{1,2}):(\d{2})", t)
+                if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+                    return f"error:'{raw}' is not a time (HH:MM, 24 h, or minutes after midnight) for {pref_id}"
+                n = int(m.group(1)) * 60 + int(m.group(2))
+            cur = f"{n // 60:02d}:{n % 60:02d}"
         elif p["type"] == "schedule":
             cur = self._parse_schedule(raw)
             if cur is None:
@@ -2410,7 +2436,7 @@ class MockStoandl(dbus.service.Object):
 
     # --- Plugins and app permissions ---------------------------------------
     MOCK_PLUGINS = [
-        ("00000000-0000-0000-0001-000000000002", "builtin", "Weather", "Current conditions and forecast for the user's saved weather locations.", "weather/location,weather/hour", ""),
+        ("00000000-0000-0000-0001-000000000002", "builtin", "Weather", "Current conditions and forecast for the user's saved weather locations.", "weather/location", ""),
         ("00000000-0000-0000-0001-000000000003", "builtin", "Music", "What is playing on the phone, with play/pause and track skipping.", "music/track", "set_playing,next_track,previous_track"),
         ("2c4b7f10-9a3d-4e6b-8f21-5d0c7e9a1b34", "pbw", "Stocks", "Share prices for the tickers the user picked.", "finance/stock", ""),
     ]
@@ -2421,6 +2447,21 @@ class MockStoandl(dbus.service.Object):
 
     @dbus.service.method(IFACE, in_signature="sss", out_signature="s")
     def PluginRead(self, category, item, plugin):
+        if (category, item) == ("weather", "location"):
+            # The built-in Weather plugin's envelope (WeatherPlugin.observe): one instance with a few scalars and
+            # the hourly temperature series from local midnight, as weather sync fills it.
+            start = int(time.time()) // 86400 * 86400
+            temps = [12 + round(6 * math.sin((h - 9) / 24 * 2 * math.pi)) for h in range(48)]
+            series = {"start": start, "stepSec": 3600,
+                      "numericValue": {"values": temps, "unit": "°C"},
+                      "shortText": {"values": [f"{t}°C" for t in temps]}}
+            instance = {"instanceId": "00000000-0000-0000-0004-000000000001", "properties": {
+                "name": {"shortText": {"text": "Berlin"}},
+                "temperature": {"shortText": {"text": "14°C"}, "numericValue": {"value": 14.0, "unit": "°C"}},
+                "hourly_temperature": {"series": series},
+            }}
+            return "ok:" + json.dumps({"pluginUuid": "00000000-0000-0000-0001-000000000002", "validUntilMs": None,
+                                       "instances": [instance]}, ensure_ascii=False)
         return 'ok:{"pluginUuid":"mock","instances":[]}'
 
     @dbus.service.method(IFACE, in_signature="sss", out_signature="s")

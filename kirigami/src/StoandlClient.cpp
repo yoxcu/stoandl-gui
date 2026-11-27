@@ -1581,11 +1581,12 @@ QVariant watchPrefRows(const QVariantList &records)
     //         \t help \t requires
     // Columns 8-10 were appended: an older daemon leaves them empty, and its prefs land in "Other".
     //
-    // type ∈ {bool, number, enum, quicklaunch, color, schedule, quietslot} (the daemon's
+    // type ∈ {bool, number, enum, quicklaunch, color, time, schedule, quietslot} (the daemon's
     // WatchPrefsControl.typeName()). `allowed` is built by WatchPrefsControl.allowed() and is
     // **pipe-separated** for the option types — enum ("Standard - Low|Standard - High|…"),
     // quicklaunch ("off|Quiet Time|…|<app name or uuid>": the system actions sit between), color ("RRGGBB|<preset>|…") — and a "min..max[ unit]"
-    // range for number, "true|false" for bool, the literal "HH:MM-HH:MM" for schedule (whose
+    // range for number, "true|false" for bool, the literal "HH:MM" for time (a minute of the day, the
+    // night-backlight times: current/default "06:00"), the literal "HH:MM-HH:MM" for schedule (whose
     // current/default are a 24 h window such as "22:00-07:00"; an end before the start is overnight).
     // quietslot (a Quiet Time schedule of PebbleOS 4.42) is "[off ]<days> HH:MM-HH:MM" or "none", and its
     // `allowed` the grammar for the CLI, one value: QuietTimeSlotDialog builds the text, nothing reads the split.
@@ -1671,29 +1672,57 @@ QVariantMap StoandlClient::resetWatchPrefs()
     return statusMap(callStatus(QStringLiteral("ResetWatchPrefs")));
 }
 
+namespace {
+// One side of libpebble3's QuietTimeSchedule.parse(): (trimmed) exactly one ':' between an hour 0-23
+// and a minute 0-59, digits only (an optional '+' is what Kotlin's toIntOrNull also takes). Returned
+// zero-padded ("7:5" -> "07:05"), as the daemon stores and lists it back; "" when it isn't one.
+QString clockTime(const QString &raw)
+{
+    static const QRegularExpression number(QStringLiteral("^\\+?\\d+$"));
+    const QStringList hm = raw.trimmed().split(QLatin1Char(':'));
+    if (hm.size() != 2 || !number.match(hm.at(0)).hasMatch() || !number.match(hm.at(1)).hasMatch())
+        return {};
+    bool okH = false, okM = false;
+    const int h = hm.at(0).toInt(&okH);
+    const int m = hm.at(1).toInt(&okM);
+    if (!okH || !okM || h > 23 || m > 59)
+        return {};
+    return QStringLiteral("%1:%2").arg(h, 2, 10, QLatin1Char('0')).arg(m, 2, 10, QLatin1Char('0'));
+}
+} // namespace
+
 QString StoandlClient::normalizeSchedule(const QString &raw) const
 {
     // libpebble3's QuietTimeSchedule.parse(), which SetWatchPref applies: exactly one '-' between two
-    // times, each (trimmed) exactly one ':' between an hour 0-23 and a minute 0-59, digits only (an
-    // optional '+' is what Kotlin's toIntOrNull also takes). Returned zero-padded, as the daemon
-    // stores it and lists it back.
-    static const QRegularExpression number(QStringLiteral("^\\+?\\d+$"));
+    // times (clockTime).
     const QStringList times = raw.split(QLatin1Char('-'));
     if (times.size() != 2)
         return {};
     QStringList out;
     for (const QString &t : times) {
-        const QStringList hm = t.trimmed().split(QLatin1Char(':'));
-        if (hm.size() != 2 || !number.match(hm.at(0)).hasMatch() || !number.match(hm.at(1)).hasMatch())
+        const QString time = clockTime(t);
+        if (time.isEmpty())
             return {};
-        bool okH = false, okM = false;
-        const int h = hm.at(0).toInt(&okH);
-        const int m = hm.at(1).toInt(&okM);
-        if (!okH || !okM || h > 23 || m > 59)
-            return {};
-        out << QStringLiteral("%1:%2").arg(h, 2, 10, QLatin1Char('0')).arg(m, 2, 10, QLatin1Char('0'));
+        out << time;
     }
     return out.join(QLatin1Char('-'));
+}
+
+QString StoandlClient::normalizeTime(const QString &raw) const
+{
+    // WatchPrefsControl.parseTime(): "H:MM"/"HH:MM" (clockTime's rules, but at most two hour and exactly
+    // two minute digits), or a plain minute count 0..1439, which the daemon lists back as HH:MM.
+    static const QRegularExpression hhmm(QStringLiteral("^\\d{1,2}:\\d{2}$"));
+    static const QRegularExpression minutes(QStringLiteral("^[+-]?\\d+$"));
+    const QString t = raw.trimmed();
+    if (minutes.match(t).hasMatch()) {
+        bool ok = false;
+        const int m = t.toInt(&ok);
+        if (!ok || m < 0 || m > 1439)
+            return {};
+        return QStringLiteral("%1:%2").arg(m / 60, 2, 10, QLatin1Char('0')).arg(m % 60, 2, 10, QLatin1Char('0'));
+    }
+    return hhmm.match(t).hasMatch() ? clockTime(t) : QString();
 }
 
 // --- Daemon config, schema-driven (HOOK #10) -------------------------------

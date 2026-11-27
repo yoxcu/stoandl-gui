@@ -268,6 +268,10 @@ public:
     // on both sides of one '-', hours 0-23, minutes 0-59). Lets the editor flag a bad value before
     // sending; the daemon's own error is still shown if it disagrees.
     Q_INVOKABLE QString      normalizeSchedule(const QString &raw) const;
+    // A `time` pref value (a minute of the day) as the daemon would list it back ("7:5" is refused, "7:05"
+    // and "425" -> "07:05"), or "" when SetWatchPref would reject it: H:MM or HH:MM (hours 0-23, minutes
+    // 0-59) or a plain minute count 0-1439.
+    Q_INVOKABLE QString      normalizeTime(const QString &raw) const;
 
     // --- typed wrappers: Daemon config (Settings -> Advanced) — HOOK #10 ---
     // GetConfigSchema() -> [{key,type,label,options[],desc,group,restart,min,max,unit,placeholder,page,help,

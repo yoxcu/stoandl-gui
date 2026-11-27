@@ -8,16 +8,18 @@ import "StableRows.js" as StableRows
 
 // Watch "advanced settings" (the WatchPrefs BlobDB the official app exposes). The daemon's
 // ListWatchPrefs sends one record per pref: id/type/current/default/allowed/flags/name/description/
-// section/help/requires, where type ∈ {bool, number, enum, quicklaunch, color, schedule, quietslot}. We
+// section/help/requires, where type ∈ {bool, number, enum, quicklaunch, color, time, schedule, quietslot}. We
 // render ONE delegate per type — crucially, quicklaunch is an APP PICKER (not a slider setting a uuid),
-// enum/color open the page's one OptionPicker, schedule (Quiet Time hours) a validated HH:MM-HH:MM field
-// and quietslot (the five Quiet Time schedules of PebbleOS 4.42) a row with an on/off switch that opens
+// enum/color open the page's one OptionPicker, time (the night-backlight times) a validated HH:MM field,
+// schedule (Quiet Time hours) a validated HH:MM-HH:MM field and quietslot (the five Quiet Time schedules of PebbleOS 4.42) a row with an on/off switch that opens
 // QuietTimeSlotDialog; the unused ones are one "Add schedule" row — under the daemon's sections, in the
 // order it lists them. Its "Advanced" section (diagnostic prefs) starts
 // collapsed, and so does a last group, "Needs newer watch firmware": the prefs the daemon flags `needsfw`
 // (the watch's firmware is too old for them), read-only there. A pref that only matters while another has
 // some value (`requires`) is locked until then (its help still opens) and says so; its (?) holds the
-// daemon's help and the default.
+// daemon's help and the default. One row is no watch pref: Night backlight follows the sun, the stoandl.conf
+// switch weather.backlight_sun_times (written through SetConfig), sits under the night colour as upstream
+// shows it; while it and weather are on, stoandl sets the sunrise and sunset times and their rows are locked.
 Kirigami.ScrollablePage {
     id: page
     objectName: "watchSettings"
@@ -108,6 +110,13 @@ Kirigami.ScrollablePage {
             if (!buckets[p.section]) { buckets[p.section] = []; order.push(p.section); }
             buckets[p.section].push({ id: p.id, type: p.type });
         }
+        var night = map["lightColorNight"];
+        var auto = page.sunTimesRow(night, map);
+        if (auto !== null) {
+            map[auto.id] = auto;
+            var rows = night.needsFw === true ? newerFw : buckets[night.section];
+            rows.splice(rows.findIndex(function (r) { return r.id === night.id; }) + 1, 0, { id: auto.id, type: auto.type });
+        }
         var sections = order.map(function (t) {
             return { title: t, advanced: t === "Advanced", needsFw: false, rows: page.collapseSlots(page.pairSchedules(buckets[t], map), map) };
         });
@@ -150,6 +159,35 @@ Kirigami.ScrollablePage {
             var q = page.prefById(a.key);
             return "“" + (q ? q.name : a.key) + "” " + (a.negate ? "isn't " : "is ") + page.valueText(a.value);
         }).join(" or ");
+    }
+
+    // --- Night backlight follows the sun (weather.backlight_sun_times) ----------
+    // The switch's row under the night colour (null without the night colour or the key), as prefMap holds a
+    // pref; while the switch and weather are on, the two times in [map] are locked: stoandl sets them.
+    function sunTimesRow(night, map) {
+        if (!night || !sunKey.known)
+            return null;
+        var row = { id: sunKey.key, type: "sunauto", name: sunKey.label, currentBool: sunKey.isOn,
+                    helpText: sunKey.help, needsFw: night.needsFw === true };
+        row.enabled = night.enabled !== false && weatherKey.isOn;
+        row.subtitle = night.needsFw === true || weatherKey.isOn && night.enabled !== false ? sunKey.desc
+                     : sunKey.desc + " · " + (weatherKey.isOn ? page.usedWhen(night.requires)
+                                                              : "Used when “" + weatherKey.label + "” is on");
+        if (sunKey.isOn && weatherKey.isOn) {
+            ["lightColorSunriseMinute", "lightColorSunsetMinute"].forEach(function (id) {
+                var t = map[id];
+                if (t && t.needsFw !== true && t.enabled !== false) {
+                    t.enabled = false;
+                    t.subtitle = "Set from the forecast's sunrise and sunset";
+                }
+            });
+        }
+        return row;
+    }
+    function setSunTimes(on) {
+        var r = sunKey.set(on);
+        if (!r.ok)
+            page.toast("Setting: " + (r.tail || r.kind));
     }
 
     function resetAll() {
@@ -218,6 +256,29 @@ Kirigami.ScrollablePage {
                         + ") · edit -> '" + afterEdit + "' · delete -> '" + page.prefMap[sid].current + "' · add on " + addRowId());
         } else {
             console.log("stoandl-smoke: quiet schedule round-trip skipped");
+        }
+        // Night backlight follows the sun: its switch under the night colour, the two times it locks, the time
+        // validator both ways; then (mock only) off unlocks them for a set, and on locks them again.
+        var sunAuto = page.prefMap["weather.backlight_sun_times"];
+        var rise = function () { return page.prefMap["lightColorSunriseMinute"]; };
+        var nightRows = [].concat.apply([], page.prefShape.map(function (g) { return g.rows; }));
+        var nightAt = nightRows.findIndex(function (r) { return r.id === "lightColorNight"; });
+        console.log("stoandl-smoke: sun times " + (sunAuto ? "auto=" + sunAuto.currentBool + " enabled=" + sunAuto.enabled : "no switch")
+                    + " · after lightColorNight: " + (nightAt >= 0 && nightAt + 1 < nightRows.length ? nightRows[nightAt + 1].id : "none")
+                    + (rise() ? " · lightColorSunriseMinute " + rise().type + " '" + rise().current + "' locked=" + (rise().enabled === false)
+                                + " '" + rise().subtitle + "'" : "")
+                    + " · validator bad='" + StoandlClient.normalizeTime("24:00") + "' good='" + StoandlClient.normalizeTime(" 7:05 ")
+                    + "' minutes='" + StoandlClient.normalizeTime("450") + "'");
+        if (sunAuto && sunAuto.enabled && sunAuto.currentBool && rise() && StoandlClient.daemonVersion.indexOf("mock") === 0) {
+            page.setSunTimes(false);
+            var unlocked = rise().enabled !== false;
+            var was = rise().current;
+            page.applyPref("lightColorSunriseMinute", "7:30");
+            var set = rise().current;
+            page.applyPref("lightColorSunriseMinute", was);
+            page.setSunTimes(true);
+            console.log("stoandl-smoke: sun times off -> sunrise unlocked=" + unlocked + " set '" + set + "' · on -> locked="
+                        + (rise().enabled === false));
         }
         // An enum the watch holds a code of that the daemon has no option for: no option checked.
         var unknown = Object.keys(page.prefMap).filter(function (id) {
@@ -502,6 +563,8 @@ Kirigami.ScrollablePage {
                                            : modelData.type === "quicklaunch" ? quickPref
                                            : modelData.type === "number" ? numberPref
                                            : modelData.type === "color" ? colorPref
+                                           : modelData.type === "time" ? timePref
+                                           : modelData.type === "sunauto" ? sunPref
                                            : modelData.type === "schedule" ? schedulePref
                                            : modelData.type === "quietslot" ? quietSlotPref
                                            : modelData.type === "quietslotadd" ? addSlotPref
@@ -639,6 +702,53 @@ Kirigami.ScrollablePage {
                                 }
                             }
 
+                            // Time (a minute of the day: the night-backlight times): a 24 h HH:MM field, checked
+                            // with the daemon's rules (StoandlClient.normalizeTime) and sent like a schedule.
+                            Component {
+                                id: timePref
+                                FormTextRow {
+                                    id: trow
+                                    // What SetWatchPref would store for the text as typed; "" = it would refuse it.
+                                    readonly property string normalized: StoandlClient.normalizeTime(trow.value)
+                                    label: prefLoader.pref.name || ""
+                                    description: prefLoader.pref.subtitle || "24-hour clock"
+                                    help: prefLoader.pref.helpText || ""
+                                    locked: prefLoader.pref.enabled === false
+                                    value: prefLoader.pref.current || ""
+                                    placeholderText: "HH:MM"
+                                    inputMethodHints: Qt.ImhPreferNumbers | Qt.ImhNoPredictiveText
+                                    error: trow.normalized === "" ? "Enter a time as HH:MM, e.g. 06:30" : ""
+                                    onEditingFinished: {
+                                        if (trow.normalized !== "" && trow.normalized !== prefLoader.pref.current) {
+                                            page.applyPref(prefLoader.modelData.id, trow.normalized);
+                                            trow.value = Qt.binding(function () { return prefLoader.pref.current || ""; });
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Night backlight follows the sun: a stoandl.conf switch (weather.backlight_sun_times),
+                            // not a watch pref, so it writes through SetConfig (page.setSunTimes).
+                            Component {
+                                id: sunPref
+                                FormSwitchRow {
+                                    id: sunSw
+                                    text: prefLoader.pref.name || ""
+                                    description: prefLoader.pref.subtitle || ""
+                                    help: prefLoader.pref.helpText || ""
+                                    locked: prefLoader.pref.enabled === false
+                                    checked: prefLoader.pref.currentBool === true
+                                    Connections {
+                                        target: prefLoader
+                                        function onPrefChanged() { sunSw.checked = prefLoader.pref.currentBool === true; }
+                                    }
+                                    onToggled: {
+                                        page.setSunTimes(sunSw.checked);
+                                        sunSw.checked = prefLoader.pref.currentBool === true;
+                                    }
+                                }
+                            }
+
                             // A Quiet Time schedule (PebbleOS 4.42): its days and hours as the value, a switch
                             // that turns it on or off, and a click that opens QuietTimeSlotDialog.
                             Component {
@@ -694,6 +804,19 @@ Kirigami.ScrollablePage {
                 }
             }
         }
+    }
+
+    // The stoandl.conf switch of the night-backlight row, and weather's, which it needs; a change re-renders.
+    ConfigKey {
+        id: sunKey
+        key: "weather.backlight_sun_times"
+        onKnownChanged: page.applyPrefs(page.watchPrefs, page.appTitles)
+        onIsOnChanged: page.applyPrefs(page.watchPrefs, page.appTitles)
+    }
+    ConfigKey {
+        id: weatherKey
+        key: "weather.enabled"
+        onIsOnChanged: page.applyPrefs(page.watchPrefs, page.appTitles)
     }
 
     // The Quiet Time schedule editor (openSlot), built on first use.

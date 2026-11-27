@@ -22,8 +22,8 @@ legacyAppRenderMode	Backlight & display
 lightColor	Backlight & display		
 lightColorNight	Backlight & display		lightColorDayNightEnabled=true
 lightTimeoutMs	Backlight & display		lightPreset=Advanced
-lightColorSunriseMinute	Backlight & display	Minutes after midnight: 360 is 06:00, 1080 is 18:00.	lightColorDayNightEnabled=true
-lightColorSunsetMinute	Backlight & display	Minutes after midnight: 360 is 06:00, 1080 is 18:00.	lightColorDayNightEnabled=true
+lightColorSunriseMinute	Backlight & display	With Weather → Night backlight follows the sun on, stoandl sets this from the forecast.	lightColorDayNightEnabled=true
+lightColorSunsetMinute	Backlight & display	With Weather → Night backlight follows the sun on, stoandl sets this from the forecast.	lightColorDayNightEnabled=true
 darkMode	Theme		
 themeHighlightColor	Theme		
 darkModeSchedule	Theme		darkMode=Schedule
@@ -72,7 +72,7 @@ musicShowAlbumArt	Music	Uses the cover stoandl sends from your player.
 timezoneSource	Time, units & language	stoandl updates the watch when this device's time zone changes.	
 clock24h	Time, units & language		
 unitsWind	Time, units & language		
-unitsTemperature	Time, units & language		
+unitsTemperature	Time, units & language	stoandl fetches weather in this unit.	
 language	Time, units & language	Install packs under Firmware & language or on the Watch tab.	
 activityInsightsStyle	Health		
 stationaryMode	Motion & menus	Before PebbleOS 4.43, turning this off from stoandl doesn't reach the watch until it is toggled on the watch, the charger is plugged or the watch restarts.	

@@ -309,7 +309,10 @@ needs-newer-firmware group and the row after `darkMode` (`stoandl-smoke: needs n
 defaults (mock only), presses `qlBack`'s row and picks the stored option in the picker
 (`stoandl-smoke: picker …`), logs the used Quiet Time schedules, where *Add schedule* opens and how many legacy rows
 are left (`stoandl-smoke: quiet schedules …`), adds, edits and deletes the first free schedule through its dialog
-(mock only, `stoandl-smoke: quiet schedule qtSchedule2 add … edit … delete …`), and round-trips a Quiet Time
+(mock only, `stoandl-smoke: quiet schedule qtSchedule2 add … edit … delete …`), logs the Night backlight follows the
+sun switch under the night colour, the sunrise time it locks and the `normalizeTime` validator (`stoandl-smoke: sun
+times …`), switches it off to set the sunrise time and on again (mock only, `stoandl-smoke: sun times off -> …`),
+and round-trips a Quiet Time
 window (skipped where the legacy rows are gone). Each schema page (`SchemaSections`)
 logs where its cards and anchors sit and which rows are locked and why, opens a locked row's help
 (`stoandl-smoke: locked <key> help enabled=true shown=true`), opens its first row's help as
