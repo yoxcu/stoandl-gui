@@ -24,7 +24,8 @@ Kirigami.ScrollablePage {
     // Latest PluginList snapshot (empty while plugins are off) and pending permission requests.
     property var plugins: []
     property var permRequests: []
-    // Requests not put off, grouped per app: [{appUuid, appName, running, keys[], labels[]}]. PermPending
+    // Requests not put off, grouped per app: [{appUuid, appName, running, keys[], labels[]}], each label with
+    // the app's reason when it gives one. PermPending
     // covers apps that aren't running too; "Later" (seen) hides a request here but not from the app's badge.
     readonly property var permGroups: {
         const byApp = {}
@@ -33,7 +34,7 @@ Kirigami.ScrollablePage {
             if (!byApp[r.appUuid]) { byApp[r.appUuid] = { appUuid: r.appUuid, appName: r.appName, running: false, keys: [], labels: [] }; order.push(r.appUuid) }
             byApp[r.appUuid].running = byApp[r.appUuid].running || r.running
             byApp[r.appUuid].keys.push(r.key)
-            byApp[r.appUuid].labels.push(r.label)
+            byApp[r.appUuid].labels.push(r.reason ? r.label + " (" + r.reason + ")" : r.label)
         })
         return order.map(function (u) { return byApp[u] })
     }
@@ -255,12 +256,13 @@ Kirigami.ScrollablePage {
     function smokePerms() {
         page.smokeCrash();
         console.log("stoandl-smoke: perm banners " + page.permGroups.map(function (g) {
-            return g.appName + (g.running ? "" : "(closed)") }).join(", ") + " · waiting apps " + page.permWaitingApps.length);
+            return g.appName + (g.running ? "" : "(closed)") + ": " + g.labels.join("; ") }).join(", ") + " · waiting apps " + page.permWaitingApps.length);
         var uuid = page.permWaitingApps.length > 0 ? page.permWaitingApps[0] : (page.apps.length > 0 ? page.apps[0].uuid : "");
         if (uuid === "") return;
         permDialog.openFor(uuid, "smoke", page.pluginsOn);
-        console.log("stoandl-smoke: perms " + permDialog.rows.map(function (r) { return r.key + "=" + r.status }).join(", ")
-                    + " · unseen waiting " + permDialog.unseenWaiting);
+        console.log("stoandl-smoke: perms " + permDialog.rows.map(function (r) {
+                        return r.key + "=" + r.status + "/" + r.kind + (r.required ? "/" + r.required : "") + (r.reason ? " (" + r.reason + ")" : "") }).join(", ")
+                    + " · unseen waiting " + permDialog.unseenWaiting + " · required missing " + permDialog.requiredMissing.length);
         permDialog.close();
     }
 
@@ -500,7 +502,7 @@ Kirigami.ScrollablePage {
                 Layout.margins: Kirigami.Units.smallSpacing
                 visible: true
                 type: Kirigami.MessageType.Warning
-                text: modelData.appName + " asks for: " + modelData.labels.join(", ")
+                text: modelData.appName + " asks for: " + modelData.labels.join("; ")
                       + (modelData.running ? "" : " (asked earlier, while it was open)")
                 actions: [
                     Kirigami.Action {

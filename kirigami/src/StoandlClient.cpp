@@ -2722,6 +2722,8 @@ QVariant permPendingRows(const QVariantList &records)
         m[QStringLiteral("requestedAt")] = f.value(4).toLongLong();
         m[QStringLiteral("running")]     = f.value(5) != QStringLiteral("false"); // only running apps are prompted
         m[QStringLiteral("seen")]        = f.value(6) == QStringLiteral("true");  // put off with "later"
+        m[QStringLiteral("reason")]      = f.value(7);   // the app's own, may be empty
+        m[QStringLiteral("required")]    = f.value(8);   // required | optional | "" (the app doesn't say)
         rows.append(m);
     }
     return rows;
@@ -2741,9 +2743,11 @@ QVariantList StoandlClient::permList(const QString &app)
         QVariantMap m;
         m[QStringLiteral("key")]      = f.value(0);
         m[QStringLiteral("status")]   = f.value(1);   // granted | denied | auto | waiting | blocked
-        m[QStringLiteral("kind")]     = f.value(2);   // read | write | exfiltrating
+        m[QStringLiteral("kind")]     = f.value(2);   // read | write | exfiltrating | dangerous (asked even under Never)
         m[QStringLiteral("label")]    = f.value(3);
         m[QStringLiteral("lastUsed")] = f.value(4).toLongLong();
+        m[QStringLiteral("reason")]   = f.value(5);   // the app's own, may be empty
+        m[QStringLiteral("required")] = f.value(6);   // required | optional | "" (the app doesn't say: not optional)
         rows.append(m);
     }
     return rows;

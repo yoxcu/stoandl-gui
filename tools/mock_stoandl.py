@@ -2548,27 +2548,40 @@ class MockStoandl(dbus.service.Object):
     def PluginInvoke(self, plugin, action, args):
         return "ok:Done"
 
+    # Per key: kind, label, the app's reason, required (required|optional|"" = the app doesn't say). One of
+    # each: a required and an optional row with reasons, one with no word from the app, a dangerous one.
+    MOCK_PERM_META = {
+        "Internet/query1.finance.yahoo.com": ("exfiltrating", "Send data to query1.finance.yahoo.com", "To fetch the share prices of your tickers", "required"),
+        "LocalNetwork": ("exfiltrating", "Reach devices on the local network", "To find your Hue Bridge", "required"),
+        "Location": ("read", "Your location", "To list your local exchange first", "optional"),
+        "Calendar": ("read", "Your calendar", "", ""),
+        "Notifications": ("dangerous", "Your notifications", "To show price alerts from your broker's app", "optional"),
+    }
+
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def PermPending(self):
-        # appUuid, appName, key, label, requestedAtMs, running, seen (PluginControl.pending)
+        # appUuid, appName, key, label, requestedAtMs, running, seen, reason, required (PluginControl.pending)
         if not hasattr(self, "perm_pending"):
             self.perm_pending = [
                 ["2c4b7f10-9a3d-4e6b-8f21-5d0c7e9a1b34", "Stocks", "Internet/query1.finance.yahoo.com", "Send data to query1.finance.yahoo.com", "1760000000000", "true", "false"],
                 ["7e0d3a52-1b6c-4f8e-9a27-3c5d8e1f0b46", "Hue", "LocalNetwork", "Reach devices on the local network", "1760000100000", "false", "false"],
             ]
-        return [rec(*r) for r in self.perm_pending]
+        return [rec(*r, *self.MOCK_PERM_META[r[2]][2:]) for r in self.perm_pending]
 
     @dbus.service.method(IFACE, in_signature="s", out_signature="as")
     def PermList(self, app):
-        # key, status (granted|denied|auto|waiting|blocked), kind, label, lastUsedMs
+        # key, status (granted|denied|auto|waiting|blocked), kind (read|write|exfiltrating|dangerous), label,
+        # lastUsedMs, reason, required (PluginControl.permissions)
         self.PermPending()
         if not hasattr(self, "perm_decided"):
-            self.perm_decided = {("2c4b7f10-9a3d-4e6b-8f21-5d0c7e9a1b34", "Location"): "granted"}
-        rows = [(r[2], "waiting", "exfiltrating" if r[2].startswith("Internet") else "write", r[3], "0")
-                for r in self.perm_pending if r[0] == app]
-        rows += [(k, st, "read", "Your location", "1760000200000")
+            stocks = "2c4b7f10-9a3d-4e6b-8f21-5d0c7e9a1b34"
+            self.perm_decided = {(stocks, "Location"): "granted", (stocks, "Notifications"): "denied"}
+        meta = self.MOCK_PERM_META
+        rows = [(r[2], "waiting", meta[r[2]][0], r[3], "0", *meta[r[2]][2:]) for r in self.perm_pending if r[0] == app]
+        rows += [(k, st, meta[k][0], meta[k][1], "1760000200000" if st == "granted" else "0", *meta[k][2:])
                  for (a, k), st in self.perm_decided.items() if a == app]
-        rows.append(("Calendar", "auto", "read", "Your calendar", "0"))
+        if not any(r[0] == "Calendar" for r in rows):
+            rows.append(("Calendar", "auto", *meta["Calendar"][:2], "0", *meta["Calendar"][2:]))
         return [rec(*r) for r in sorted(rows)]
 
     @dbus.service.method(IFACE, in_signature="sss", out_signature="s")

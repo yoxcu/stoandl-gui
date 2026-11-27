@@ -4,7 +4,8 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import org.stoandl.gui
 
-// One app's permissions (PermList): each with its effective status and last use, Allow / Deny for the
+// One app's permissions (PermList): each with its effective status and last use, the app's reason and
+// whether it needs it (required / optional, nothing when the app doesn't say), Allow / Deny for the
 // undecided, a switch for the decided, Reset back to undecided, and "Ask later" for waiting requests.
 Kirigami.Dialog {
     id: dialog
@@ -15,6 +16,10 @@ Kirigami.Dialog {
     property var rows: []
     // Waiting requests not yet put off (PermPending's seen flag), which "Ask later" applies to.
     property int unseenWaiting: 0
+    // Permissions the app says it needs to work that it doesn't have: waiting for an answer, or denied.
+    readonly property var requiredMissing: rows.filter(function (r) {
+        return r.required === "required" && (r.status === "waiting" || r.status === "denied");
+    })
 
     title: appTitle !== "" ? appTitle + " · Permissions" : "Permissions"
     preferredWidth: applicationWindow().dialogWidth(28)
@@ -81,7 +86,7 @@ Kirigami.Dialog {
             Layout.margins: Kirigami.Units.smallSpacing
             visible: !dialog.pluginsOn
             type: Kirigami.MessageType.Information
-            text: "Plugins are off (Settings → Apps & plugins), so apps aren't asked and everything is allowed."
+            text: "Plugins are off (Settings → Apps & plugins), so apps aren't asked and everything is allowed except the watch microphone."
         }
 
         Kirigami.InlineMessage {
@@ -98,6 +103,15 @@ Kirigami.Dialog {
                     onTriggered: dialog.decide("", "later")
                 }
             ]
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.smallSpacing
+            visible: dialog.pluginsOn && dialog.requiredMissing.length > 0
+            type: Kirigami.MessageType.Information
+            text: dialog.appTitle + " needs these to work: "
+                  + dialog.requiredMissing.map(function (r) { return r.label; }).join(", ") + "."
         }
 
         QQC2.Label {
@@ -130,10 +144,40 @@ Kirigami.Dialog {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 0
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Kirigami.Units.smallSpacing
+                            QQC2.Label {
+                                Layout.fillWidth: true
+                                text: permRow.modelData.label
+                                wrapMode: Text.WordWrap
+                            }
+                            // Dangerous (notifications): every policy asks, even Never.
+                            Kirigami.Icon {
+                                visible: permRow.modelData.kind === "dangerous"
+                                source: "dialog-warning-symbolic"
+                                color: Kirigami.Theme.neutralTextColor
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                                HoverHandler { id: dangerHover }
+                                QQC2.ToolTip.text: "Sensitive: asked even when the policy says Never"
+                                QQC2.ToolTip.visible: dangerHover.hovered
+                            }
+                            // Nothing when the app doesn't say: that isn't the same as optional.
+                            StatusChip {
+                                visible: permRow.modelData.required === "required" || permRow.modelData.required === "optional"
+                                label: permRow.modelData.required === "required" ? "Required" : "Optional"
+                                tint: permRow.modelData.required === "required" ? Kirigami.Theme.highlightColor
+                                                                                : Kirigami.Theme.disabledTextColor
+                            }
+                        }
                         QQC2.Label {
                             Layout.fillWidth: true
-                            text: permRow.modelData.label
+                            visible: (permRow.modelData.reason || "") !== ""
+                            text: permRow.modelData.reason || ""
+                            font: Kirigami.Theme.smallFont
                             wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
                         }
                         QQC2.Label {
                             Layout.fillWidth: true
