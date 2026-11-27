@@ -79,6 +79,7 @@ qt_add_qml_module(stoandl-gui
         qml/SettingsPage.qml
         qml/CalendarsSettingsPage.qml
         qml/WatchSettingsPage.qml
+        qml/QuietTimeSlotDialog.qml
         qml/SchemaSettingsPage.qml
         qml/SchemaSections.qml
         qml/RestartMessage.qml

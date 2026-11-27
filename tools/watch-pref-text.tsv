@@ -53,6 +53,11 @@ dndInterruptionsMask	Quiet Time	Disconnect during Quiet Time (Connection & power
 dndShowNotifications	Quiet Time		
 dndWeekdaySchedule	Quiet Time	An end before the start runs overnight (22:00-07:00).	dndWeekdayScheduleEnabled=true
 dndWeekendSchedule	Quiet Time	An end before the start runs overnight (22:00-07:00).	dndWeekendScheduleEnabled=true
+qtSchedule0	Quiet Time	A period past midnight belongs to the day it starts: a Wednesday 22:00-07:00 schedule covers Thursday 02:00. Schedules carried over from older firmware keep the old rule until their days change.	
+qtSchedule1	Quiet Time	A period past midnight belongs to the day it starts: a Wednesday 22:00-07:00 schedule covers Thursday 02:00. Schedules carried over from older firmware keep the old rule until their days change.	
+qtSchedule2	Quiet Time	A period past midnight belongs to the day it starts: a Wednesday 22:00-07:00 schedule covers Thursday 02:00. Schedules carried over from older firmware keep the old rule until their days change.	
+qtSchedule3	Quiet Time	A period past midnight belongs to the day it starts: a Wednesday 22:00-07:00 schedule covers Thursday 02:00. Schedules carried over from older firmware keep the old rule until their days change.	
+qtSchedule4	Quiet Time	A period past midnight belongs to the day it starts: a Wednesday 22:00-07:00 schedule covers Thursday 02:00. Schedules carried over from older firmware keep the old rule until their days change.	
 vibeIntensity	Vibration		
 vibeScoreNotifications	Vibration	Single apps can have their own pattern on the Alerts tab.	
 vibeScoreIncomingCalls	Vibration		

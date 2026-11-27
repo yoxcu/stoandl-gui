@@ -216,7 +216,7 @@ heartSamples/heartBars(pt,off)`. **No step goal** (dropped); "typical" comes fro
 state otherwise (a real past month can be HRM-capable but have no readings).
 
 **WatchPrefs widgets (the gotchas).** `ListWatchPrefs` types are `{bool, number, enum, quicklaunch,
-color, schedule}` and the `allowed` field is **pipe-(`|`)-separated** for the option types (NOT comma — the daemon's
+color, schedule, quietslot}` and the `allowed` field is **pipe-(`|`)-separated** for the option types (NOT comma — the daemon's
 `WatchPrefsControl.allowed()`). `StoandlClient::listWatchPrefs()` splits on `|`, pre-derives number
 `min/max/unit` (a `"3000 ms"` current is not a plain int — use the leading digits), and a `debug` flag;
 **`notifWindowTimeout` alone is shown in seconds** (`scale` 1000: the page sends value × scale; the
@@ -237,7 +237,14 @@ checked as typed by `StoandlClient.normalizeSchedule()` (libpebble3's parse rule
 flagged before the daemon refuses it) and sent zero-padded on Enter/focus-out only. The hours do nothing
 until the row their `requires` names allows them (`dndWeekdaySchedule` under `dndWeekdayScheduleEnabled`,
 `darkModeSchedule` under `darkMode` = Schedule; without a `requires`, the `<id>Enabled` bool), and the daemon
-lists schedules last, so each schedule row is moved under that row. A pref flagged `needsfw` (column 6: the
+lists schedules last, so each schedule row is moved under that row. quietslot (the five Quiet Time schedules
+of PebbleOS 4.42, `qtSchedule0`–`4`; on that firmware the daemon lists them instead of the four weekday/weekend
+rows)→a `FormOptionRow` with the summary as value (*Weekdays 22:00–07:00*, from the daemon's `[off ]<days>
+HH:MM-HH:MM`) and a `QQC2.Switch` in its trailing slot (on/off = the `off ` prefix); a click opens
+`QuietTimeSlotDialog` (Every day / Weekdays / Weekends / Custom with seven Monday-first day toggles, the hours
+checked by `normalizeSchedule()`, Save, Delete = `none`), which builds the daemon's text itself (day names,
+no mask). The unused ones (`none`) are one *Add schedule* row (shape type `quietslotadd`, `collapseSlots()`)
+after the used ones, opening the dialog on the first unused slot. A pref flagged `needsfw` (column 6: the
 watch's firmware is too old for it) leaves its section for a last group, *Needs newer watch firmware (N)*,
 collapsed like Advanced, its rows read-only with the description (which names the release) as subtitle. An
 enum whose `current` is `Unknown (n)` (a code the daemon has no option for) shows that text with nothing
@@ -300,7 +307,10 @@ sections, a row its `requires` disables, `notifWindowTimeout` in seconds and a h
 needs-newer-firmware group and the row after `darkMode` (`stoandl-smoke: needs newer firmware …`), opens an
 `Unknown (n)` enum's picker (`stoandl-smoke: unknown enum …`, with `MOCK_PREF_UNKNOWN=1`), resets to
 defaults (mock only), presses `qlBack`'s row and picks the stored option in the picker
-(`stoandl-smoke: picker …`), and round-trips a Quiet Time window. Each schema page (`SchemaSections`)
+(`stoandl-smoke: picker …`), logs the used Quiet Time schedules, where *Add schedule* opens and how many legacy rows
+are left (`stoandl-smoke: quiet schedules …`), adds, edits and deletes the first free schedule through its dialog
+(mock only, `stoandl-smoke: quiet schedule qtSchedule2 add … edit … delete …`), and round-trips a Quiet Time
+window (skipped where the legacy rows are gone). Each schema page (`SchemaSections`)
 logs where its cards and anchors sit and which rows are locked and why, opens a locked row's help
 (`stoandl-smoke: locked <key> help enabled=true shown=true`), opens its first row's help as
 a long press does (`stoandl-smoke: help <key> shown=true · <text>`), long-presses its first combo row
@@ -352,7 +362,8 @@ that late without blocking the mock's other calls, like the daemon fetching an u
 list; the mock prints each check as `mock: CheckFirmware #n`, so a smoke log shows how often the GUI asked),
 `MOCK_FW=<tag>` (the one firmware knob: what the watch runs, default `v4.47.3`; it decides the watch prefs'
 `needsfw` flags and "Needs PebbleOS" notes and the options left out, e.g. no m/s or knots in `unitsWind` below
-`v4.42.0`) and `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`).
+`v4.42.0`, and from `v4.42.0` the five Quiet Time schedules replace the four `dndWeek*` rows, which SetWatchPref
+then refuses like the daemon) and `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`).
 
 ## Hard rules
 - **The interface has eleven signals (`WatchesChanged`/`FirmwareProgress`/`LockerChanged`/

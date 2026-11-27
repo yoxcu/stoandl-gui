@@ -8,10 +8,12 @@ import "StableRows.js" as StableRows
 
 // Watch "advanced settings" (the WatchPrefs BlobDB the official app exposes). The daemon's
 // ListWatchPrefs sends one record per pref: id/type/current/default/allowed/flags/name/description/
-// section/help/requires, where type ∈ {bool, number, enum, quicklaunch, color, schedule}. We render ONE
-// delegate per type — crucially, quicklaunch is an APP PICKER (not a slider setting a uuid), enum/color
-// open the page's one OptionPicker and schedule (Quiet Time hours) a validated HH:MM-HH:MM field — under
-// the daemon's sections, in the order it lists them. Its "Advanced" section (diagnostic prefs) starts
+// section/help/requires, where type ∈ {bool, number, enum, quicklaunch, color, schedule, quietslot}. We
+// render ONE delegate per type — crucially, quicklaunch is an APP PICKER (not a slider setting a uuid),
+// enum/color open the page's one OptionPicker, schedule (Quiet Time hours) a validated HH:MM-HH:MM field
+// and quietslot (the five Quiet Time schedules of PebbleOS 4.42) a row with an on/off switch that opens
+// QuietTimeSlotDialog; the unused ones are one "Add schedule" row — under the daemon's sections, in the
+// order it lists them. Its "Advanced" section (diagnostic prefs) starts
 // collapsed, and so does a last group, "Needs newer watch firmware": the prefs the daemon flags `needsfw`
 // (the watch's firmware is too old for them), read-only there. A pref that only matters while another has
 // some value (`requires`) is locked until then (its help still opens) and says so; its (?) holds the
@@ -95,6 +97,10 @@ Kirigami.ScrollablePage {
             } else if (p.type === "color") {
                 p.colorPresetList = page.colorPresets(p.allowed);
                 p.colorCss = page.colorHexCss(p.current);
+            } else if (p.type === "quietslot") {
+                p.slotUsed = p.current !== "none";
+                p.slotEnabled = String(p.current).indexOf("off ") !== 0;
+                p.slotSummary = page.slotSummary(p.current);
             }
             map[p.id] = p;
             if (p.needsFw === true) { newerFw.push({ id: p.id, type: p.type }); continue; }
@@ -103,12 +109,12 @@ Kirigami.ScrollablePage {
             buckets[p.section].push({ id: p.id, type: p.type });
         }
         var sections = order.map(function (t) {
-            return { title: t, advanced: t === "Advanced", needsFw: false, rows: page.pairSchedules(buckets[t], map) };
+            return { title: t, advanced: t === "Advanced", needsFw: false, rows: page.collapseSlots(page.pairSchedules(buckets[t], map), map) };
         });
         var shape = sections.filter(function (g) { return !g.advanced; })
                             .concat(sections.filter(function (g) { return g.advanced; }));
         if (newerFw.length > 0)
-            shape.push({ title: "Needs newer watch firmware", advanced: false, needsFw: true, rows: page.pairSchedules(newerFw, map) });
+            shape.push({ title: "Needs newer watch firmware", advanced: false, needsFw: true, rows: page.collapseSlots(page.pairSchedules(newerFw, map), map) });
         var nm = StableRows.reuse(page.prefMap, map);
         if (nm !== page.prefMap) page.prefMap = nm;
         if (!StableRows.same(page.prefShape, shape)) {
@@ -154,8 +160,8 @@ Kirigami.ScrollablePage {
     }
 
     // Headless smoke (STOANDL_SMOKE_MS): press a quick-launch row and pick its stored option in the
-    // picker, run the schedule validator both ways and round-trip a
-    // window through SetWatchPref, so the re-fetched value re-renders the schedule delegate. The hook
+    // picker, add, edit and delete a Quiet Time schedule through its dialog (mock only), run the schedule
+    // validator both ways and round-trip a window through SetWatchPref, so the re-fetched value re-renders the schedule delegate. The hook
     // also runs against a real daemon, so it writes the watch's own window back afterwards (a pinned
     // `watch.dndWeekdaySchedule` would otherwise be rewritten in stoandl.conf too), and writes nothing
     // without a valid one to restore.
@@ -175,6 +181,44 @@ Kirigami.ScrollablePage {
                                  .filter(function (ids) { return ids.indexOf("darkMode") >= 0; })[0];
         console.log("stoandl-smoke: needs newer firmware " + (fwGroup ? fwGroup.rows.length + " rows (open=" + page.needsFwOpen + ")" : "none")
                     + (dark ? " · after darkMode: " + dark[dark.indexOf("darkMode") + 1] : ""));
+        // The Quiet Time schedules of PebbleOS 4.42: the used ones, where "Add schedule" opens and whether the
+        // legacy weekday/weekend rows are gone; then (mock only) add, edit and delete the first free one.
+        var slots = Object.keys(page.prefMap).filter(function (id) { return page.prefMap[id].type === "quietslot"; }).sort();
+        var addRowId = function () {
+            var add = [].concat.apply([], page.prefShape.map(function (g) { return g.rows; }))
+                        .filter(function (r) { return r.type === "quietslotadd"; })[0];
+            return add ? add.id : "none";
+        };
+        var addId = addRowId();
+        var legacy = ["dndWeekdayScheduleEnabled", "dndWeekdaySchedule", "dndWeekendScheduleEnabled", "dndWeekendSchedule"]
+                       .filter(function (id) { return page.prefMap[id] !== undefined; });
+        console.log("stoandl-smoke: quiet schedules " + slots.filter(function (id) { return page.prefMap[id].slotUsed; }).map(function (id) {
+                        var q = page.prefMap[id];
+                        return id + "='" + q.slotSummary + "'" + (q.slotEnabled ? "" : " (off)");
+                    }).join(", ") + " · add on " + addId + " · legacy rows " + legacy.length);
+        if (addId !== "none" && page.prefMap[addId].enabled !== false && StoandlClient.daemonVersion.indexOf("mock") === 0) {
+            var sid = addId;
+            page.openSlot(sid, "New Quiet Time schedule");
+            var dlg = slotDialogLoader.item;
+            dlg.preset = 3;
+            dlg.toggleDay(0);
+            dlg.toggleDay(2);
+            dlg.hours = "22:00-7:00";
+            var added = dlg.text();
+            dlg.save();
+            var afterAdd = page.prefMap[sid].current;
+            page.openSlot(sid);
+            var reopened = dlg.preset + ":" + dlg.days.join(",");
+            dlg.preset = 2;
+            dlg.save();
+            var afterEdit = page.prefMap[sid].current;
+            page.openSlot(sid);
+            dlg.remove();
+            console.log("stoandl-smoke: quiet schedule " + sid + " add '" + added + "' -> '" + afterAdd + "' (reopened " + reopened
+                        + ") · edit -> '" + afterEdit + "' · delete -> '" + page.prefMap[sid].current + "' · add on " + addRowId());
+        } else {
+            console.log("stoandl-smoke: quiet schedule round-trip skipped");
+        }
         // An enum the watch holds a code of that the daemon has no option for: no option checked.
         var unknown = Object.keys(page.prefMap).filter(function (id) {
             return page.prefMap[id].type === "enum" && page.prefMap[id].optionIndex === -1; })[0];
@@ -299,6 +343,51 @@ Kirigami.ScrollablePage {
         return out.concat(loose);
     }
 
+    // --- Quiet Time schedule slots (quietslot) ---------------------------------
+    // The daemon's text, "[off ]<every day|weekdays|weekends|Mon,Wed> HH:MM-HH:MM" or "none", as a row's
+    // value: "Weekdays 22:00–07:00", "Mon, Wed 22:00–07:00" (whether it is on is the row's switch).
+    function slotSummary(current) {
+        var cur = String(current || "none");
+        if (cur === "none")
+            return "";
+        var body = cur.indexOf("off ") === 0 ? cur.slice(4) : cur;
+        var cut = body.lastIndexOf(" ");
+        var days = body.slice(0, cut).split(",").join(", ");
+        return days.charAt(0).toUpperCase() + days.slice(1) + " " + body.slice(cut + 1).replace("-", "–");
+    }
+    // A schedule turned on or off: the same text with or without the "off " prefix.
+    function setSlotEnabled(p, on) {
+        var body = p.slotEnabled ? p.current : String(p.current).slice(4);
+        page.applyPref(p.id, (on ? "" : "off ") + body);
+    }
+    // The unused schedules are one "Add schedule" row (type "quietslotadd", on the first unused slot) after
+    // the used ones.
+    function collapseSlots(rows, prefs) {
+        var out = [];
+        var add = null;
+        var addAt = -1;
+        rows.forEach(function (r) {
+            if (r.type !== "quietslot" || (prefs[r.id] && prefs[r.id].slotUsed)) {
+                if (r.type === "quietslot" && add !== null)
+                    addAt = out.length + 1;
+                out.push(r);
+            } else if (add === null) {
+                add = { id: r.id, type: "quietslotadd" };
+                addAt = out.length;
+            }
+        });
+        if (add !== null)
+            out.splice(addAt, 0, add);
+        return out;
+    }
+    function openSlot(id, title) {
+        var p = page.prefMap[id];
+        if (!p)
+            return;
+        slotDialogLoader.active = true;
+        slotDialogLoader.item.openFor(id, title || p.name, p.current);
+    }
+
     Connections {
         target: StoandlClient
         function onDaemonUpChanged() { if (StoandlClient.daemonUp) page.reload(); }
@@ -414,6 +503,8 @@ Kirigami.ScrollablePage {
                                            : modelData.type === "number" ? numberPref
                                            : modelData.type === "color" ? colorPref
                                            : modelData.type === "schedule" ? schedulePref
+                                           : modelData.type === "quietslot" ? quietSlotPref
+                                           : modelData.type === "quietslotadd" ? addSlotPref
                                            : fallbackPref
 
                             // The rows outlive a change now, so each handler puts its control back on the
@@ -548,6 +639,48 @@ Kirigami.ScrollablePage {
                                 }
                             }
 
+                            // A Quiet Time schedule (PebbleOS 4.42): its days and hours as the value, a switch
+                            // that turns it on or off, and a click that opens QuietTimeSlotDialog.
+                            Component {
+                                id: quietSlotPref
+                                FormOptionRow {
+                                    text: prefLoader.pref.name || ""
+                                    description: prefLoader.pref.subtitle || ""
+                                    help: prefLoader.pref.helpText || ""
+                                    locked: prefLoader.pref.enabled === false
+                                    value: prefLoader.pref.slotSummary || ""
+                                    onActivated: page.openSlot(prefLoader.modelData.id)
+                                    QQC2.Switch {
+                                        id: slotSwitch
+                                        focusPolicy: Qt.NoFocus // the row takes focus
+                                        enabled: prefLoader.pref.enabled !== false
+                                        checked: prefLoader.pref.slotEnabled === true
+                                        Accessible.name: (prefLoader.pref.name || "") + " on"
+                                        Connections {
+                                            target: prefLoader
+                                            function onPrefChanged() { slotSwitch.checked = prefLoader.pref.slotEnabled === true; }
+                                        }
+                                        onToggled: {
+                                            page.setSlotEnabled(prefLoader.pref, slotSwitch.checked);
+                                            slotSwitch.checked = prefLoader.pref.slotEnabled === true;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // The unused schedules, as one row: it opens the dialog on the first of them.
+                            Component {
+                                id: addSlotPref
+                                FormCard.FormButtonDelegate {
+                                    text: "Add schedule"
+                                    description: prefLoader.pref.enabled === false ? (prefLoader.pref.subtitle || "")
+                                                                                   : "Up to five; Quiet Time while any of them is on"
+                                    icon.name: "list-add-symbolic"
+                                    enabled: prefLoader.pref.enabled !== false
+                                    onClicked: page.openSlot(prefLoader.modelData.id, "New Quiet Time schedule")
+                                }
+                            }
+
                             // Unknown/future type: a read-only row rather than a broken control.
                             Component {
                                 id: fallbackPref
@@ -560,6 +693,15 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
+        }
+    }
+
+    // The Quiet Time schedule editor (openSlot), built on first use.
+    Loader {
+        id: slotDialogLoader
+        active: false
+        sourceComponent: QuietTimeSlotDialog {
+            onSlotApplied: (id, value) => page.applyPref(id, value)
         }
     }
 

@@ -1581,12 +1581,14 @@ QVariant watchPrefRows(const QVariantList &records)
     //         \t help \t requires
     // Columns 8-10 were appended: an older daemon leaves them empty, and its prefs land in "Other".
     //
-    // type ∈ {bool, number, enum, quicklaunch, color, schedule} (the daemon's
+    // type ∈ {bool, number, enum, quicklaunch, color, schedule, quietslot} (the daemon's
     // WatchPrefsControl.typeName()). `allowed` is built by WatchPrefsControl.allowed() and is
     // **pipe-separated** for the option types — enum ("Standard - Low|Standard - High|…"),
     // quicklaunch ("off|Quiet Time|…|<app name or uuid>": the system actions sit between), color ("RRGGBB|<preset>|…") — and a "min..max[ unit]"
     // range for number, "true|false" for bool, the literal "HH:MM-HH:MM" for schedule (whose
     // current/default are a 24 h window such as "22:00-07:00"; an end before the start is overnight).
+    // quietslot (a Quiet Time schedule of PebbleOS 4.42) is "[off ]<days> HH:MM-HH:MM" or "none", and its
+    // `allowed` the grammar for the CLI, one value: QuietTimeSlotDialog builds the text, nothing reads the split.
     // The QML renders one delegate per type, so split on '|' (NOT ','), and pre-derive the number
     // range + unit and the leading-int current value (a "3000 ms" current is not a plain int).
     QVariantList rows;

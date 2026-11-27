@@ -197,6 +197,13 @@ FW_AFTER_4_47 = "4.48"
 # The vibe scores of v4.38.0 (VIBE_DEFs 15-20) and the wind units of v4.42.0: the fork's optionMinFirmware.
 VIBES_4_38 = ["Double Pulse Medium", "Pebble Morse", "Heartbeat", "Double Tap", "Wave", "Imperial"]
 VIBE_OPTION_FW = {v: "4.38" for v in VIBES_4_38}
+# The Quiet Time schedule slots of PebbleOS 4.42 and the grammar SetWatchPref takes for them
+# (WatchPrefsControl.allowed(), libpebble3's QuietTimeSlot.parse()).
+QUIET_SLOTS_FW = "4.42"
+QUIET_SLOT_ALLOWED = "none|[off ]<every day|weekdays|weekends|Mon,Tue,…> HH:MM-HH:MM"
+QUIET_SLOT_RE = re.compile(r"^(?:(off)\s+)?(.+?)\s+(\S+\s*-\s*\S+)$", re.IGNORECASE)
+QUIET_SLOT_DAYS = [("mon", "monday"), ("tue", "tuesday"), ("wed", "wednesday"), ("thu", "thursday"),
+                   ("fri", "friday"), ("sat", "saturday"), ("sun", "sunday")]
 VIBES_NOTIF = "Disabled|Standard - Low|Standard - High|Pulse|Nudge Nudge|Jackhammer|Mario|" + "|".join(VIBES_4_38)
 
 class MockStoandl(dbus.service.Object):
@@ -528,7 +535,16 @@ class MockStoandl(dbus.service.Object):
             {"id": "darkModeSchedule", "type": "schedule", "current": "19:00-07:00",
              "default": "19:00-07:00", "allowed": "HH:MM-HH:MM", "flags": "",
              "name": "Dark Mode - Schedule", "description": "", "minFw": FW_AFTER_4_47},
+            # --- Quiet Time schedule slots (PebbleOS 4.42, the fork's QuietTimeSlotWatchPref), last like
+            # libpebble3's enumeratePrefs(). From 4.42 they replace the four dndWeek* rows (`retiredFw`).
+            *({"id": f"qtSchedule{i}", "type": "quietslot", "current": cur, "default": "none",
+               "allowed": QUIET_SLOT_ALLOWED, "flags": "", "name": f"Schedule {i + 1}",
+               "description": "Quiet Time on these days and hours", "minFw": QUIET_SLOTS_FW}
+              for i, cur in enumerate(["weekdays 22:00-07:00", "off weekends 00:00-06:00", "none", "none", "none"])),
         ]
+        for p in self.prefs:
+            if p["id"] in ("dndWeekdayScheduleEnabled", "dndWeekendScheduleEnabled", "dndWeekdaySchedule", "dndWeekendSchedule"):
+                p["retiredFw"] = QUIET_SLOTS_FW
         # System screen: firmware + language op state, language catalog.
         self.fw = None    # None when idle, else the walk (see _fw_steps / _start_fw_push)
         self.lang = None  # None when idle, else {"polls": n, "name": ...}
@@ -1520,6 +1536,12 @@ class MockStoandl(dbus.service.Object):
             return None
         return f"needs PebbleOS {minfw} or later, the watch runs {MOCK_FW}"
 
+    @staticmethod
+    def _retired(p):
+        """The daemon's retiredFor() against MOCK_FW: the legacy Quiet Time keys on slot firmware."""
+        fw = p.get("retiredFw")
+        return bool(fw) and MOCK_FW_T >= _fw_tuple(fw)
+
     def _offered(self, p):
         """WatchPrefsControl.allowed(): an option newer than MOCK_FW is left out."""
         opts = p["allowed"].split("|")
@@ -1537,14 +1559,15 @@ class MockStoandl(dbus.service.Object):
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def ListWatchPrefs(self):
         # 11 columns; grouped by section in display order, like the daemon. flags: debug, needsfw.
-        rows = sorted(self.prefs, key=lambda p: WATCH_PREF_SECTIONS.index(self._watch_pref_text(p)[0]))
+        rows = sorted((p for p in self.prefs if not self._retired(p)),
+                      key=lambda p: WATCH_PREF_SECTIONS.index(self._watch_pref_text(p)[0]))
         return [rec(p["id"], p["type"], p["current"], p["default"], self._offered(p),
                     ",".join(f for f in (p["flags"], "needsfw" if self._too_old(p.get("minFw")) else "") if f),
                     p["name"], self._described(p), *self._watch_pref_text(p)) for p in rows]
 
     @dbus.service.method(IFACE, in_signature="", out_signature="s")
     def ResetWatchPrefs(self):
-        changed = [p for p in self.prefs if p["current"] != p["default"]]
+        changed = [p for p in self.prefs if p["current"] != p["default"] and not self._retired(p)]
         for p in changed:
             p["current"] = p["default"]
         return f"ok:Reset {len(changed)} watch settings to their defaults (syncs to the watch on next connect)"
@@ -1576,6 +1599,31 @@ class MockStoandl(dbus.service.Object):
             out.append(f"{h:02d}:{m:02d}")
         return "-".join(out)
 
+    def _parse_quiet_slot(self, raw):
+        """libpebble3's QuietTimeSlot.parse() as its text() lists it back: "none", or "[off ]<days> HH:MM-HH:MM"
+        with every day / weekdays / weekends or day names Monday first ("Mon,Wed"); None when invalid."""
+        t = raw.strip()
+        if t.lower() == "none":
+            return "none"
+        m = QUIET_SLOT_RE.match(t)
+        window = m and self._parse_schedule(m.group(3))
+        if not window:
+            return None
+        d = re.sub(r"\s+", " ", m.group(2).strip().lower())
+        if d in ("every day", "everyday", "daily"):
+            days = "every day"
+        elif d in ("weekdays", "weekends"):
+            days = d
+        else:
+            picked = set()
+            for tok in d.split(","):
+                i = next((i for i, names in enumerate(QUIET_SLOT_DAYS) if tok.strip() in names), None)
+                if i is None:
+                    return None
+                picked.add(i)
+            days = ",".join(QUIET_SLOT_DAYS[i][0].capitalize() for i in sorted(picked))
+        return ("off " if m.group(1) else "") + f"{days} {window}"
+
     @dbus.service.method(IFACE, in_signature="ss", out_signature="s")
     def SetWatchPref(self, pref_id, value):
         # Mirrors WatchPrefsControl.setOne(): parse per type (same error texts), store what the
@@ -1583,6 +1631,9 @@ class MockStoandl(dbus.service.Object):
         p = next((x for x in self.prefs if x["id"] == pref_id), None)
         if p is None:
             return f"error:Unknown watch pref '{pref_id}' (see 'stoandl settings')"
+        if self._retired(p):
+            return (f"error:Not setting {pref_id}: this watch has Quiet Time schedules (PebbleOS {QUIET_SLOTS_FW} or later); "
+                    "use qtSchedule0 to qtSchedule4")
         raw, t = value, value.strip()
         if p["type"] == "bool":
             if t.lower() in ("1", "true", "yes", "on"):
@@ -1626,6 +1677,11 @@ class MockStoandl(dbus.service.Object):
             cur = self._parse_schedule(raw)
             if cur is None:
                 return f"error:'{raw}' is not a time window (HH:MM-HH:MM, 24 h) for {pref_id}"
+        elif p["type"] == "quietslot":
+            cur = self._parse_quiet_slot(raw)
+            if cur is None:
+                return (f"error:'{raw}' is not a Quiet Time schedule for {pref_id}; use none or [off ]<days> HH:MM-HH:MM "
+                        "(24 h), where the days are every day, weekdays, weekends or day names such as Mon,Wed")
         else:
             cur = t
         p["current"] = cur
