@@ -6,9 +6,10 @@ import org.kde.kirigamiaddons.formcard as FormCard
 import org.stoandl.gui
 
 // Read-only health dashboard. A single period selector (Daily / Weekly / Monthly) + one navigator at
-// the top drive ALL three sections (steps / sleep / heart rate): Daily shows the rich per-day cards,
-// Weekly/Monthly show per-day bar charts. Mirrors the official Pebble app's HealthTimeRange model.
-// Everything is polled in C++ (healthSummary/stepsBars/sleepTimeline/sleepBars/heartSamples/heartBars);
+// the top drive ALL sections (steps / sleep / heart rate / workouts): Daily shows the rich per-day cards,
+// Weekly/Monthly show per-day bar charts, the workouts are listed for any period. Mirrors the official
+// Pebble app's HealthTimeRange model. Everything is polled in C++ (healthSummary/stepsBars/sleepTimeline/
+// sleepBars/heartSamples/heartBars/activities);
 // QML only renders. The one mutation is the explicit "Sync health" page action.
 Kirigami.ScrollablePage {
     id: page
@@ -29,6 +30,7 @@ Kirigami.ScrollablePage {
     property var stepBarData: []     // week/month [{label,value,typical,hasValue}]
     property var sleepBarData: []    // week/month [{label,value(totalMin),deep,hasValue}]
     property var heartBarData: []    // week/month [{label,value(avgBpm),hasValue}]
+    property var workouts: []        // any period, from activityRows + the shown texts (see workoutRows)
 
     readonly property bool hasData: summary && summary.kind === "ok"
     readonly property bool hrAvailable: hasData && summary.hrAvailable === true
@@ -50,16 +52,18 @@ Kirigami.ScrollablePage {
             page.summary = ({});
             page.sleepSegments = []; page.heartSamples = [];
             page.stepBarData = []; page.sleepBarData = []; page.heartBarData = [];
+            page.workouts = [];
             page.refreshing = false;
             return;
         }
         // One asynchronous round: the summary, steps (hourly buckets for a day, per-day bars for a
-        // week/month), sleep and heart rate together. The heart series is asked for alongside and only
-        // shown when the summary says the watch has an HRM.
+        // week/month), sleep, heart rate and the workouts together. The heart series is asked for alongside
+        // and only shown when the summary says the watch has an HRM.
         var pt = page.periodType, off = page.periodOffset, day = page.isDay;
         StoandlClient.fetch(page, [["healthSummary", pt, off], ["stepsBars", pt, off],
                                    [day ? "sleepTimeline" : "sleepBars", pt, off],
-                                   [day ? "heartSamples" : "heartBars", pt, off]], function (r) {
+                                   [day ? "heartSamples" : "heartBars", pt, off],
+                                   ["activities", pt, off]], function (r) {
             page.summary = r[0];
             page.stepBarData = r[1];
             var heart = page.hrAvailable ? r[3] : [];
@@ -67,6 +71,7 @@ Kirigami.ScrollablePage {
             page.heartSamples = day ? heart : [];
             page.sleepBarData = day ? [] : r[2];
             page.heartBarData = day ? [] : heart;
+            page.workouts = page.workoutRows(r[4], day);
             page.refreshing = false;
         });
     }
@@ -179,6 +184,43 @@ Kirigami.ScrollablePage {
         return v >= 10000 ? Math.round(v / 1000) + "k" : v >= 1000 ? (v / 1000).toFixed(1) + "k" : String(Math.round(v));
     }
 
+    // --- workouts ------------------------------------------------------------
+    // The watch's colours and names for its heart-rate zones 1-3 (PebbleOS workout app: Melon, Chrome Yellow,
+    // Orange), shared by the legend and each workout's bar.
+    readonly property var zoneColors: ["#ffaaaa", "#ffaa00", "#ff5500"]
+    readonly property var zoneNames: ["Fat Burn", "Endurance", "Performance"]
+    // Minutes in each zone over the shown workouts (the legend's figures).
+    readonly property var zoneTotals: {
+        var t = [0, 0, 0];
+        for (var i = 0; i < page.workouts.length; ++i)
+            for (var z = 0; z < 3; ++z) t[z] += page.workouts[i].zones[z];
+        return t;
+    }
+    // activityRows plus what a delegate shows, so the delegate only reads modelData: the icon, "Run · 32 min ·
+    // 4.1 km", "7:42 AM · avg 142 · max 171 bpm" (the date first for a week or month) and each zone's share
+    // of the workout's minutes in a zone, with where it starts on the bar.
+    function workoutRows(rows, day) {
+        return (rows || []).map(function (a) {
+            var name = a.type === "Walk" ? "Walk" : a.type === "Run" ? "Run" : "Workout";
+            var parts = [name, a.durationMin + " min"];
+            if (a.distanceM > 0) parts.push(a.distanceM >= 1000 ? (a.distanceM / 1000).toFixed(1) + " km" : a.distanceM + " m");
+            var when = page.fmtClock(a.start);
+            if (!day) when = new Date(a.start * 1000).toLocaleDateString(Qt.locale(), "ddd d") + ", " + when;
+            var inZones = a.zones[0] + a.zones[1] + a.zones[2];
+            return {
+                start: a.start, zones: a.zones, hasHr: a.hasHr,
+                icon: a.type === "Walk" ? "stoandl-walk-symbolic" : a.type === "Run" ? "stoandl-run-symbolic" : "chronometer-symbolic",
+                title: parts.join(" · "),
+                detail: when + " · " + (a.hasHr ? "avg " + a.avgHr + " · max " + a.maxHr + " bpm"
+                                                 : "no heart rate (turn on HR during activities)"),
+                zoneFrac: a.zones.map(function (m) { return inZones > 0 ? m / inZones : 0; }),
+                zoneStart: [0, a.zones[0], a.zones[0] + a.zones[1]].map(function (m) { return inZones > 0 ? m / inZones : 0; })
+            };
+        });
+    }
+    Component { id: healthProfileComp; HealthProfileSettingsPage {} }
+    function openHealthProfile() { applicationWindow().pushPage(healthProfileComp); }
+
     Connections {
         target: StoandlClient
         enabled: page.visible
@@ -253,8 +295,20 @@ Kirigami.ScrollablePage {
     function smokeExercise() {
         console.log("stoandl-smoke: health data=" + page.hasData + " key " + healthKey.key + " known=" + healthKey.known
                     + " on=" + healthKey.isOn + " label='" + healthKey.label + "' · " + healthKey.egressText);
-        page.refreshing = true;   // as a pull does
-        applicationWindow().smokeWhenIdle(function () { console.log("stoandl-smoke: health pulled, refreshing=" + page.refreshing); });
+        function logWorkouts() {
+            console.log("stoandl-smoke: health workouts (" + page.periodType + ") " + page.workouts.length + ": "
+                        + page.workouts.slice(0, 3).map(function (w) {
+                return w.title + " | " + w.detail + (w.hasHr ? " | zones " + w.zones.join("/") : ""); }).join(" ; ")
+                        + " · without HR " + page.workouts.filter(function (w) { return !w.hasHr; }).length);
+        }
+        logWorkouts();
+        page.setPeriodType("week");   // a week has workouts with and without heart rate
+        applicationWindow().smokeWhenIdle(function () {
+            logWorkouts();
+            page.setPeriodType("day");
+            page.refreshing = true;   // as a pull does
+            applicationWindow().smokeWhenIdle(function () { console.log("stoandl-smoke: health pulled, refreshing=" + page.refreshing); });
+        });
     }
 
     // "Health data" (health.sync): the empty state offers it when it is off.
@@ -665,6 +719,94 @@ Kirigami.ScrollablePage {
                         model: page.heartBarData
                         tint: Kirigami.Theme.negativeTextColor
                         floorAtMin: true   // HR bars read better from a non-zero floor
+                    }
+                }
+            }
+        }
+
+        // ============ WORKOUTS (when the period has any) ============
+        FormCard.FormHeader {
+            visible: StoandlClient.daemonUp && page.workouts.length > 0
+            title: "Workouts"
+        }
+        FormCard.FormCard {
+            visible: StoandlClient.daemonUp && page.workouts.length > 0
+            // The zones' legend with the minutes over the shown workouts.
+            FormCard.AbstractFormDelegate {
+                background: null
+                Layout.fillWidth: true
+                visible: page.zoneTotals[0] + page.zoneTotals[1] + page.zoneTotals[2] > 0
+                contentItem: Flow {
+                    spacing: Kirigami.Units.largeSpacing
+                    SleepLegend { tint: page.zoneColors[0]; name: page.zoneNames[0]; mins: page.fmtMin(page.zoneTotals[0]) }
+                    SleepLegend { tint: page.zoneColors[1]; name: page.zoneNames[1]; mins: page.fmtMin(page.zoneTotals[1]) }
+                    SleepLegend { tint: page.zoneColors[2]; name: page.zoneNames[2]; mins: page.fmtMin(page.zoneTotals[2]) }
+                }
+            }
+            Repeater {
+                model: page.workouts
+                delegate: FormCard.AbstractFormDelegate {
+                    id: workout
+                    required property var modelData
+                    Layout.fillWidth: true
+                    // Without a heart rate the row opens the Health profile, where HR during activities is.
+                    onClicked: if (!workout.modelData.hasHr) page.openHealthProfile()
+                    Accessible.name: workout.modelData.title
+                    Accessible.description: workout.modelData.detail
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.largeSpacing
+                        Kirigami.Icon {
+                            source: workout.modelData.icon
+                            isMask: true
+                            implicitWidth: Kirigami.Units.iconSizes.medium
+                            implicitHeight: Kirigami.Units.iconSizes.medium
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Kirigami.Units.smallSpacing / 2
+                            QQC2.Label {
+                                Layout.fillWidth: true
+                                text: workout.modelData.title
+                                elide: Text.ElideRight
+                            }
+                            QQC2.Label {
+                                Layout.fillWidth: true
+                                text: workout.modelData.detail
+                                font: Kirigami.Theme.smallFont
+                                opacity: 0.7
+                                wrapMode: Text.Wrap
+                            }
+                            // Minutes in zones 1-3 as one thin bar, in the legend's colours (a faint track when
+                            // the workout has readings but no zone minute).
+                            Rectangle {
+                                id: zoneBar
+                                visible: workout.modelData.hasHr
+                                Layout.fillWidth: true
+                                implicitHeight: Kirigami.Units.smallSpacing
+                                radius: height / 2
+                                color: Qt.rgba(Kirigami.Theme.disabledTextColor.r, Kirigami.Theme.disabledTextColor.g,
+                                               Kirigami.Theme.disabledTextColor.b, 0.3)
+                                clip: true
+                                Repeater {
+                                    model: 3
+                                    delegate: Rectangle {
+                                        required property int index
+                                        x: workout.modelData.zoneStart[index] * zoneBar.width
+                                        width: workout.modelData.zoneFrac[index] * zoneBar.width
+                                        height: zoneBar.height
+                                        color: page.zoneColors[index]
+                                    }
+                                }
+                            }
+                        }
+                        Kirigami.Icon {
+                            visible: !workout.modelData.hasHr
+                            source: "go-next-symbolic"
+                            implicitWidth: Kirigami.Units.iconSizes.small
+                            implicitHeight: Kirigami.Units.iconSizes.small
+                            Layout.alignment: Qt.AlignVCenter
+                        }
                     }
                 }
             }

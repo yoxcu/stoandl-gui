@@ -211,7 +211,9 @@ Watch, Health, Apps, Alerts and Accounts and feeds re-reads that page and nothin
 per-day bar charts (reusable `MetricBars`: faded bar + solid stacked `deep` + a `refLine` typical +
 `floorAtMin` for HR + sparse labels). Daemon: `GetHealthSummary(periodType,offset)` (20 fields) +
 `GetHealthSeries(metric,periodType,offset)`; C++ `healthSummary/stepsBars/sleepTimeline/sleepBars/
-heartSamples/heartBars(pt,off)`. **No step goal** (dropped); "typical" comes from `getTypicalSteps().sum()`.
+heartSamples/heartBars/activities(pt,off)`. A *Workouts* card lists the period's workouts (`activities`: walk/run
+figures bundled as `stoandl-walk/run-symbolic`, avg/max bpm, a zone bar in the watch's zone colours; one
+without heart rate opens the Health profile). **No step goal** (dropped); "typical" comes from `getTypicalSteps().sum()`.
 `hrAvailable` only means "watch has an HRM" — gate the HR average/bars on `hrAvg > 0` and show an empty
 state otherwise (a real past month can be HRM-capable but have no readings).
 
@@ -319,10 +321,10 @@ logs where its cards and anchors sit and which rows are locked and why, opens a 
 a long press does (`stoandl-smoke: help <key> shown=true · <text>`), long-presses its first combo row
 (help, no picker) and then does the picker round trip on it, runs a read-only city search on Weather,
 speaks the test sentence and stops it on Voice (`stoandl-smoke: tts …`), and follows its links
-(Accounts and feeds, Health profile, whose hook does a Units picker round trip). `DebugSettingsPage`
+(Accounts and feeds, Health profile, whose hook does a Units picker round trip and, mock only, sets *Born in* and logs Age, Max HR and the zones that follow). `DebugSettingsPage`
 runs the Developer keys' hook and pushes `HeartbeatPage`, which filters; `AboutSettingsPage` logs its
 support line; it also starts a watch-logs and a core-dump task and pings (each result is logged as
-`stoandl-smoke: task <kind> -> …`). `HealthPage` logs its Health data offer and a pull to refresh.
+`stoandl-smoke: task <kind> -> …`). `HealthPage` logs its Health data offer, the workouts of the day and of a week (`stoandl-smoke: health workouts …`) and a pull to refresh.
 `NotificationsPage` fires the send-test, logs the per-app rows' mutes and a search, turns forwarding off
 (mock only) and logs the banner, presses its Turn on, mutes all for 30 minutes and resumes (mock only),
 then opens the per-app dialog, logs its rows, writes its app-name placement to Default and back and

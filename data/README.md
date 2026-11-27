@@ -8,7 +8,8 @@ Launcher entry, AppStream metainfo and application icons for the Kirigami GUI:
 
 They install to `<datadir>/applications`, `<datadir>/metainfo` and
 `<datadir>/icons/hicolor/**`, together with the heart action icon
-(`icons/hicolor/scalable/actions/stoandl-heart-symbolic.svg`).
+(`icons/hicolor/scalable/actions/stoandl-heart-symbolic.svg`) and the walk and run figures of the Health
+tab's workouts (`stoandl-walk-symbolic.svg`, `stoandl-run-symbolic.svg`; Breeze has none).
 
 > **Wayland note:** the window icon comes from the compositor matching the window's
 > `app_id` to the **installed** `.desktop` file and reading its `Icon=`. Running the

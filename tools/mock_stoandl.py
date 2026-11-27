@@ -585,22 +585,26 @@ class MockStoandl(dbus.service.Object):
             "lastSync": "2 min ago",
         }
         # The watch's own health-tracking config (write side: the Health-profile settings
-        # sub-page via GetHealthProfile/SetHealthProfile). Keyed key→value strings.
+        # sub-page via GetHealthProfile/SetHealthProfile). Keyed key→value strings, in the daemon's
+        # record order (healthProfileRecords); max_hr and hr_zones are derived (_derive_hr).
         self.health_profile = {
-            "height_cm": "178",
-            "weight_kg": "74",
-            "age": "31",
-            "gender": "other",
-            "units": "metric",
             "tracking": "on",
             "activity_insights": "on",
             "sleep_insights": "on",
             "hrm": "on",
             "hrm_interval": "10min",
             "hrm_activity": "off",
+            "units": "metric",
+            "height_cm": "178",
+            "weight_kg": "74",
+            "age": "31",
+            "birth_year": str(datetime.date.today().year - 31),
+            "gender": "other",
             "resting_hr": "58",
-            "max_hr": "189",
+            "max_hr": "",
+            "hr_zones": "",
         }
+        self._derive_hr()
         # Notifications (per-app store; master forwarding is config notification.forward). `app_name` is the
         # per-app notification.app_name override (small|subtitle|off), "" = follows the global setting.
         self.notif_apps = [
@@ -2093,7 +2097,33 @@ class MockStoandl(dbus.service.Object):
                 return [rec(m, bpm) for (m, bpm) in self._hr_samples(days[0])]
             return [rec(labels[i], self._hr_avg_for(d) if self._hr_avg_for(d) is not None else "")
                     for i, d in enumerate(days)]
+        if metric == "activities":
+            return [rec(*a) for d in days for a in self._activities_for(d)]
         return []
+
+    # Workouts of day d: 1-3 a present day, the second one without heart rate (HR during activities off).
+    # The daemon's row: start durationMin type steps distanceM kcal avgHr maxHr z1 z2 z3.
+    _WORKOUTS = [("Walk", 7 * 60 + 30, 110, 80, 4, 104, (0.6, 0.1, 0.0)),
+                 ("Run", 12 * 60 + 15, 160, 180, 11, 148, (0.15, 0.55, 0.25)),
+                 ("OpenWorkout", 18 * 60 + 30, 0, 0, 8, 132, (0.3, 0.4, 0.1))]
+
+    def _activities_for(self, d):
+        if not self._present(d):
+            return []
+        o = d.toordinal()
+        midnight = int(datetime.datetime(d.year, d.month, d.day).timestamp())
+        rows = []
+        for i in range(1 + o % 3):
+            kind, at, spm, mpm, kpm, hr, zf = self._WORKOUTS[(o + i) % 3]
+            dur = 15 + (o * 7 + i * 13) % 46
+            start = midnight + (at + (o % 20)) * 60
+            if i == 1:
+                h = ["", "", "", "", ""]
+            else:
+                avg = hr + o % 7
+                h = [avg, avg + 15 + o % 9] + [int(dur * f) for f in zf]
+            rows.append([start, dur, kind, spm * dur, mpm * dur, kpm * dur] + h)
+        return rows
 
     # --- Daemon config (HOOK #10) ------------------------------------------
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
@@ -2197,6 +2227,16 @@ class MockStoandl(dbus.service.Object):
             return f"{name} runs firmware {fw}; the 5-minute interval needs 4.39.0 or newer"
         return None
 
+    def _derive_hr(self):
+        # libpebble3's HeartRatePreferencesValue.forAge (elevated heart rate 100): max = 220 - age, at least
+        # the elevated rate; the zones start at 50/70/85 % of the reserve (max - resting), rounded half up.
+        p = self.health_profile
+        age, resting = min(120, max(1, int(p["age"]))), int(p["resting_hr"])
+        mx = max(220 - age, 100)
+        reserve = max(mx - resting, 0)
+        p["max_hr"] = str(mx)
+        p["hr_zones"] = ",".join(str(resting + (reserve * pct + 50) // 100) for pct in (50, 70, 85))
+
     @dbus.service.method(IFACE, in_signature="ss", out_signature="s")
     def SetHealthProfile(self, key, value):
         if key not in self.health_profile:
@@ -2204,8 +2244,32 @@ class MockStoandl(dbus.service.Object):
         refusal = self._interval_refusal(value) if key == "hrm_interval" else None
         if refusal is not None:
             return f"error:{refusal}"
-        self.health_profile[key] = value
-        return f"ok:{key} = {value}"
+        p, v, year = self.health_profile, str(value).strip(), datetime.date.today().year
+        # The daemon's applyHealthProfileKey: age and birth_year set each other, max_hr and hr_zones are derived.
+        if key == "age":
+            if not v.isdigit() or not 1 <= int(v) <= 120:
+                return "error:Expected a whole number of years (1-120)"
+            p["age"], p["birth_year"] = str(int(v)), str(year - int(v))
+        elif key == "birth_year":
+            if not v.isdigit() or not year - 120 <= int(v) <= year - 1:
+                return f"error:Expected a year from {year - 120} to {year - 1}"
+            p["birth_year"], p["age"] = str(int(v)), str(year - int(v))
+        elif key == "resting_hr":
+            if not v.isdigit():
+                return "error:Expected a number (bpm)"
+            p["resting_hr"] = str(int(v))
+        elif key == "max_hr":
+            if v != p["max_hr"]:
+                return (f"error:max_hr follows from the age (220 - age, at least the elevated heart rate of 100 bpm; "
+                        f"now {p['max_hr']} bpm) and the watch gets that value whatever is set; change age or birth_year instead")
+        elif key == "hr_zones":
+            if v.replace(" ", "") != p["hr_zones"]:
+                return ("error:hr_zones follow from the age and resting_hr (50/70/85 % of the heart rate reserve); "
+                        "change age, birth_year or resting_hr instead")
+        else:
+            p[key] = v
+        self._derive_hr()
+        return f"ok:Set {key} = {v} (synced to the watch when connected)"
 
     # --- Firmware ----------------------------------------------------------
     @dbus.service.method(IFACE, in_signature="", out_signature="s",

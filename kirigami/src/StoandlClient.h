@@ -326,6 +326,7 @@ public:
     Q_INVOKABLE QVariantList sleepBars(const QString &periodType, int offset);     // week/month -> [{label,value(totalMin),deep,hasValue}]
     Q_INVOKABLE QVariantList heartSamples(const QString &periodType, int offset);  // day -> [{minute(0-1439),bpm}]
     Q_INVOKABLE QVariantList heartBars(const QString &periodType, int offset);     // week/month -> [{label,value(avgBpm),hasValue}]
+    Q_INVOKABLE QVariantList activities(const QString &periodType, int offset);    // any -> [{start,durationMin,type,steps,distanceM,kcal,hasHr,avgHr,maxHr,zones[3]}]
 
     // --- typed wrappers: System screen (Milestone 5) -----------------------
     // Firmware check: asynchronous, never on the UI thread (with firmware.github on, the daemon can take

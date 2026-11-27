@@ -2283,6 +2283,37 @@ QVariantList StoandlClient::heartBars(const QString &periodType, int offset)
     return read(QStringLiteral("heartBars"), {periodType, offset}).toList();
 }
 
+namespace {
+QVariant activityRows(const QVariantList &records)
+{
+    // Workouts that start in the period, oldest first: start(epoch s) \t durationMin \t type(Walk|Run|
+    // OpenWorkout) \t steps \t distanceM \t kcal \t avgHr \t maxHr \t z1 \t z2 \t z3 (minutes in heart-rate
+    // zones 1-3). The five HR fields are empty when the watch measured none during it (hasHr false).
+    QVariantList rows;
+    for (const QVariant &v : records) {
+        const QStringList f = v.toStringList();
+        QVariantMap m;
+        m[QStringLiteral("start")]       = f.value(0).toLongLong();
+        m[QStringLiteral("durationMin")] = f.value(1).toInt();
+        m[QStringLiteral("type")]        = f.value(2);
+        m[QStringLiteral("steps")]       = f.value(3).toInt();
+        m[QStringLiteral("distanceM")]   = f.value(4).toInt();
+        m[QStringLiteral("kcal")]        = f.value(5).toInt();
+        m[QStringLiteral("hasHr")]       = !f.value(6).isEmpty();
+        m[QStringLiteral("avgHr")]       = f.value(6).toInt();
+        m[QStringLiteral("maxHr")]       = f.value(7).toInt();
+        m[QStringLiteral("zones")]       = QVariantList{f.value(8).toInt(), f.value(9).toInt(), f.value(10).toInt()};
+        rows.append(m);
+    }
+    return rows;
+}
+} // namespace
+
+QVariantList StoandlClient::activities(const QString &periodType, int offset)
+{
+    return read(QStringLiteral("activities"), {periodType, offset}).toList();
+}
+
 // --- polling: focus poll ---------------------------------------------------
 
 void StoandlClient::startWatchPoll()
@@ -2841,6 +2872,7 @@ const ReadSpec *readSpec(const QString &name)
         { QStringLiteral("sleepBars"),        { "GetHealthSeries",   "sleep",  "si", sleepBarRows,     nullptr } },
         { QStringLiteral("heartSamples"),     { "GetHealthSeries",   "heart",  "si", heartSampleRows,  nullptr } },
         { QStringLiteral("heartBars"),        { "GetHealthSeries",   "heart",  "si", heartBarRows,     nullptr } },
+        { QStringLiteral("activities"),       { "GetHealthSeries",   "activities", "si", activityRows, nullptr } },
         { QStringLiteral("batteryInsights"),  { "BatteryInsights",   nullptr,  "s",  nullptr,          batteryInsightsMap } },
         { QStringLiteral("batteryHistory"),   { "BatteryHistory",    nullptr,  "sx", nullptr,          batteryHistoryRows } },
         { QStringLiteral("batteryActivity"),  { "BatteryActivity",   nullptr,  "sx", nullptr,          batteryActivityRows } },

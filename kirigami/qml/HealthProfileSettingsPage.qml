@@ -46,6 +46,12 @@ Kirigami.ScrollablePage {
     }
 
     function val(key) { return (page.profile || {})[key] || ""; }
+    // hr_zones "125,147,164": where Fat Burn, Endurance and Performance start (an older daemon has none).
+    readonly property var zones: page.val("hr_zones") === "" ? [] : page.val("hr_zones").split(",")
+    readonly property var zoneNames: ["Fat Burn", "Endurance", "Performance"]
+    function zonesText() {
+        return page.zones.map(function (z, i) { return page.zoneNames[i] + " from " + z; }).join(" · ") + " bpm";
+    }
     // A stored token as a row shows it: "10min" → "10 min", "metric" → "Metric".
     function label(v) {
         var t = String(v).replace(/^(\d+)(min|h)$/, "$1 $2");
@@ -76,6 +82,19 @@ Kirigami.ScrollablePage {
                     + pk.currentIndex);
         pk.pick(pk.currentIndex);
         console.log("stoandl-smoke: health profile units = " + page.val("units"));
+        // Born in sets the age, and Max HR and the zones follow (mock only: a real profile stays as it is).
+        console.log("stoandl-smoke: health profile born " + page.val("birth_year") + " age " + page.val("age")
+                    + " max " + page.val("max_hr") + " zones " + page.zonesText());
+        if (StoandlClient.daemonVersion.indexOf("mock") === 0) {
+            var born = page.val("birth_year");
+            page.apply("birth_year", String(parseInt(born, 10) - 9));
+            applicationWindow().smokeWhenIdle(function () {
+                console.log("stoandl-smoke: health profile born -> " + page.val("birth_year") + " age " + page.val("age")
+                            + " max " + page.val("max_hr") + " zones " + page.zonesText()
+                            + " (row '" + birthYearField.value + "')");
+                page.apply("birth_year", born);
+            });
+        }
     }
 
     Connections {
@@ -215,6 +234,17 @@ Kirigami.ScrollablePage {
                 onEditingFinished: if (value !== page.val("age")) page.apply("age", value)
             }
             FormCard.FormDelegateSeparator {}
+            // The daemon stores the birth year and re-derives the age from it, so the age stays right after a
+            // birthday; apply() re-reads, so Age, Max HR and the zones follow at once.
+            FormTextRow {
+                id: birthYearField
+                label: "Born in (year)"
+                help: page.bodyHelp + " Age and birth year set each other; the watch gets the age."
+                value: page.val("birth_year")
+                inputMethodHints: Qt.ImhDigitsOnly
+                onEditingFinished: if (value !== page.val("birth_year")) page.apply("birth_year", value)
+            }
+            FormCard.FormDelegateSeparator {}
             FormOptionRow {
                 text: "Sex"
                 help: page.bodyHelp
@@ -299,6 +329,7 @@ Kirigami.ScrollablePage {
             FormCard.FormDelegateSeparator {}
             FormTextRow {
                 label: "Resting HR (bpm)"
+                help: "Your heart rate at rest. The heart rate zones below start at 50, 70 and 85 % of the range from it to Max HR, so changing it moves them."
                 value: page.val("resting_hr")
                 inputMethodHints: Qt.ImhDigitsOnly
                 onEditingFinished: if (value !== page.val("resting_hr")) page.apply("resting_hr", value)
@@ -309,6 +340,14 @@ Kirigami.ScrollablePage {
             FormCard.FormTextDelegate {
                 text: "Max HR (bpm)"
                 description: page.val("max_hr") + " · follows from the age (220 − age)"
+            }
+            FormCard.FormDelegateSeparator { visible: zonesRow.visible }
+            // Read-only too: the thresholds the watch gets (hr_zones, zone 1 to 3), the watch's own zone names.
+            FormCard.FormTextDelegate {
+                id: zonesRow
+                visible: page.zones.length === 3
+                text: "Heart rate zones"
+                description: page.zonesText() + " · follow from the age and resting HR"
             }
         }
 
