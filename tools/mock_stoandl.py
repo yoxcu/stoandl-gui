@@ -53,6 +53,8 @@ PAIR_PAUSE_NOTES = {
 # is the same downgrade, but the watch comes back on its normal firmware instead of recovery, which the
 # daemon reports as failed: (FirmwareControl's dropped downgrade).
 DOWNGRADE_VERSION = "4.4.1"
+# The newer firmware CheckFirmware offers and UpdateFirmware / a plain sideload install.
+UPDATE_VERSION = "4.4.3"
 DOWNGRADE_DROPPED = (f"failed:The watch came back on its normal firmware without the downgrade to "
                      f"{DOWNGRADE_VERSION}; sideload the .pbz again to retry")
 
@@ -210,17 +212,21 @@ class MockStoandl(dbus.service.Object):
     def __init__(self, bus, path):
         super().__init__(bus, path)
         # name -> {state, battery, transport, model, platform, firmware, serial,
-        #          code, lastSync}. state in connected|connecting|disconnected.
+        #          code, lastSync, color, accent, shape, updating}. state in connected|connecting|disconnected;
+        # color/accent/shape are the case from libpebble3's WatchColor table (Time Steel Gold, Time 2
+        # Black/Red); updating is a firmware install's reboot (reboot:|prf:<version>, see _fw_tick).
         self.watches = {
             "Time Steel": {
                 "state": "connected", "battery": "72", "transport": "classic",
                 "model": "Pebble Time Steel", "platform": "BASALT", "firmware": "4.4.2",
                 "serial": "Q402445E00GR", "code": "B349", "lastSync": "2 min ago",
+                "color": "#d4b36a", "accent": "", "shape": "rect", "updating": "",
             },
             "Time 2": {
                 "state": "disconnected", "battery": "41", "transport": "ble",
                 "model": "Pebble Time 2", "platform": "EMERY", "firmware": "4.4.2",
                 "serial": "Q403118E01AA", "code": "A1F0", "lastSync": "yesterday",
+                "color": "#000000", "accent": "#ff0000", "shape": "rect", "updating": "",
             },
         }
         # MOCK_NO_WATCH=1 starts in the "paired but nothing connected" state, so the GUI's no-watch
@@ -621,6 +627,7 @@ class MockStoandl(dbus.service.Object):
         ]
         # Developer connection (StartDevConnection / Stop / Status).
         self.dev_active = False
+        self.dev_error = ""   # StartDevConnection's failed bind, MOCK_DEV_ERROR
 
     # --- helpers -----------------------------------------------------------
     def _connected_name(self):
@@ -666,10 +673,12 @@ class MockStoandl(dbus.service.Object):
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def ListWatches(self):
         # HOOK #4: `transport` (ble|classic, empty when disconnected) appended. State `recovery` is a
-        # watch connected in its recovery firmware; battery and transport are known for it too.
+        # watch connected in its recovery firmware; battery and transport are known for it too. Then the
+        # case (color, accent, shape) and `updating`, as the daemon's watchRecord.
         live = ("connected", "recovery")
         return [rec(n, w["state"], w["battery"] if w["state"] in live else "",
-                    w["transport"] if w["state"] in live else "")
+                    w["transport"] if w["state"] in live else "",
+                    w.get("color", ""), w.get("accent", ""), w.get("shape", "rect"), w.get("updating", ""))
                 for n, w in self.watches.items()]
 
     @dbus.service.method(IFACE, in_signature="", out_signature="s")
@@ -993,6 +1002,7 @@ class MockStoandl(dbus.service.Object):
             "state": "disconnected", "battery": "", "transport": "ble",
             "model": "Pebble 2 HR", "platform": "DIORITE", "firmware": "4.4.2",
             "serial": "Q40NEW00000", "code": "NEW1", "lastSync": "just now",
+            "color": "#000000", "accent": "", "shape": "rect", "updating": "",
         }
         self._set_connected(name)
         self.pairing = {"phase": "result", "result": "ok:Paired and connected"}
@@ -2286,13 +2296,13 @@ class MockStoandl(dbus.service.Object):
     def _check_firmware(self, method, reply):
         # HOOK: changelog URL appended as a 7th field for the "What's new" link.
         # ok:<board>\t<current>\t<latest>\t<asset>\t<yes|no>\t<source>\t<changelogUrl>
-        result = rec("ok:snowy_s3", "4.4.2", "4.4.3", "core-fw.pbz", "yes", "github", CHANGELOG_URL)
+        result = rec("ok:snowy_s3", "4.4.2", UPDATE_VERSION, "core-fw.pbz", "yes", "github", CHANGELOG_URL)
         # MOCK_FW_CHECK_MS=<ms>: answer that late, as the daemon does while it downloads the GitHub
         # release list (8 s on a phone, uncached). The mock keeps serving other calls meanwhile, like
         # the daemon's worker pool, so the GUI must not wait for it.
         delay = int(os.environ.get("MOCK_FW_CHECK_MS", "0") or 0)
         self.fw_checks = getattr(self, "fw_checks", 0) + 1
-        self.fw_cached_update = "4.4.3"  # what FirmwareStatus reports from the daemon's check cache
+        self.fw_cached_update = UPDATE_VERSION  # what FirmwareStatus reports from the daemon's check cache
         print(f"mock: {method} #{self.fw_checks} (answers in {delay} ms)", flush=True)
         if delay <= 0:
             reply(result)
@@ -2304,7 +2314,7 @@ class MockStoandl(dbus.service.Object):
         if self.fw is not None and self.fw["prf_pending"]:
             return f"busy:A downgrade to {DOWNGRADE_VERSION} is pending: stoandl flashes it once the watch is in recovery"
         self._start_fw_push()   # walk + push FirmwareProgress on a GLib tick
-        return rec("ok:snowy_s3", "4.4.2", "4.4.3", "core-fw.pbz")
+        return rec("ok:snowy_s3", "4.4.2", UPDATE_VERSION, "core-fw.pbz")
 
     @dbus.service.method(IFACE, in_signature="s", out_signature="s")
     def SideloadFirmware(self, path):
@@ -2377,19 +2387,25 @@ class MockStoandl(dbus.service.Object):
     def StartDevConnection(self):
         if self._connected_name() is None:
             return "notready:"
-        self.dev_active = True
+        # MOCK_DEV_ERROR=<msg>: the server fails to bind (port 9000 taken). Like the daemon, the start
+        # still answers ok (the bind comes after it) and DevConnectionStatus reports the error.
+        self.dev_error = os.environ.get("MOCK_DEV_ERROR", "")
+        self.dev_active = not self.dev_error
         return "ok:9000"
 
     @dbus.service.method(IFACE, in_signature="", out_signature="s")
     def StopDevConnection(self):
         self.dev_active = False
+        self.dev_error = ""
         return "ok:stopped"
 
     @dbus.service.method(IFACE, in_signature="", out_signature="s")
     def DevConnectionStatus(self):
         if self._connected_name() is None:
             return "notready:"
-        return "ok:active" if self.dev_active else "ok:inactive"
+        if self.dev_active:
+            return "ok:active"
+        return f"error:{self.dev_error}" if self.dev_error else "ok:inactive"
 
     # --- Diagnostics -------------------------------------------------------
     @dbus.service.method(IFACE, in_signature="s", out_signature="s")
@@ -2768,15 +2784,17 @@ class MockStoandl(dbus.service.Object):
         declares success at the first disconnect is wrong by one whole flash.
         """
         flash = [("waiting:", None)] + [(f"inprogress:{p}", None) for p in (20, 40, 60, 80, 100)]
-        if downgrade not in ("1", "drop"):
-            return [("downloading:core-fw.pbz", None)] * 2 + flash + [("reboot:", "end")]
         nowatch = "notready:No watch connected"
+        if downgrade not in ("1", "drop"):
+            # After `reboot:` the watch is off the air, then connecting with ListWatches' updating, then back.
+            return ([("downloading:core-fw.pbz", None)] * 2 + flash
+                    + [("reboot:", "reboot"), (nowatch, None), (nowatch, "end")])
         head = ([("waiting:", None)] + [(f"prf:{DOWNGRADE_VERSION}", None)] * 2
                 + [(nowatch, "drop")] + [(nowatch, None)] * 3)
         if downgrade == "drop":
             # Back on normal firmware: the daemon drops the pending .pbz and says so.
             return head + [(DOWNGRADE_DROPPED, "end")]
-        return head + [("idle:", "back")] + flash + [("reboot:", "end")]
+        return head + [("idle:", "back")] + flash + [("reboot:", "reboot"), (nowatch, None), (nowatch, "end")]
 
     def _fw_tick(self, op):
         """Drive a firmware op forward one step and PUSH the phase via FirmwareProgress.
@@ -2792,10 +2810,19 @@ class MockStoandl(dbus.service.Object):
         if status.startswith("prf:"):
             self.fw["prf_pending"] = True             # UpdateFirmware answers busy: from here
         if effect == "drop":
-            # The reboot into recovery takes the watch off the air.
+            # The reboot into recovery takes the watch off the air: libpebble3 lists it as connecting,
+            # rebooting for the downgrade (ListWatches updating `prf:`).
             self.fw["watch"] = self._connected_name()
             if self.fw["watch"]:
-                self.watches[self.fw["watch"]]["state"] = "disconnected"
+                self.watches[self.fw["watch"]]["state"] = "connecting"
+                self.watches[self.fw["watch"]]["updating"] = f"prf:{DOWNGRADE_VERSION}"
+            self.WatchesChanged()
+        elif effect == "reboot":
+            # The installed firmware boots: connecting, with ListWatches updating `reboot:`.
+            self.fw["watch"] = self._reachable_name() or self.fw["watch"]
+            if self.fw["watch"]:
+                self.watches[self.fw["watch"]]["state"] = "connecting"
+                self.watches[self.fw["watch"]]["updating"] = f"reboot:{self.fw['version']}"
             self.WatchesChanged()
         elif effect == "back":
             # Reconnected in recovery; the daemon flashes the pending .pbz from here. The real daemon
@@ -2804,6 +2831,7 @@ class MockStoandl(dbus.service.Object):
             self.fw["prf_pending"] = False
             if self.fw["watch"]:
                 self.watches[self.fw["watch"]]["state"] = "recovery"
+                self.watches[self.fw["watch"]]["updating"] = ""
             self.WatchesChanged()
         # Same (phase, percent, detail) split as the daemon's startSignalEmitters() parse(); its
         # status flow says a bare "notready:" when the watch is gone.
@@ -2817,6 +2845,7 @@ class MockStoandl(dbus.service.Object):
             # MOCK_FW_DOWNGRADE=drop, instead of recovery.
             if self.fw["watch"]:
                 self.watches[self.fw["watch"]]["state"] = "connected"
+                self.watches[self.fw["watch"]]["updating"] = ""
             self.fw = None
             self.fw_cached_update = None              # the running version changed: the cached answer is gone
             self.WatchesChanged()                     # link drops → list state changes
@@ -2824,7 +2853,8 @@ class MockStoandl(dbus.service.Object):
         return True
 
     def _start_fw_push(self, downgrade=""):
-        self.fw = {"steps": self._fw_steps(downgrade), "step": -1, "prf_pending": False, "watch": None}
+        self.fw = {"steps": self._fw_steps(downgrade), "step": -1, "prf_pending": False, "watch": None,
+                   "version": DOWNGRADE_VERSION if downgrade in ("1", "drop") else UPDATE_VERSION}
         GLib.timeout_add(700, self._fw_tick, self.fw)  # ~match the CLI/GUI firmware poll cadence
 
     # --- language progress walker (pushes LanguageProgress on a GLib tick) --

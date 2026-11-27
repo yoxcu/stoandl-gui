@@ -22,6 +22,8 @@ Kirigami.Dialog {
     property string view: "main"
     property var details: ({})
     property bool devOn: false
+    // Why the developer connection isn't running: its last start failed (DevConnectionStatus error:).
+    property string devError: ""
     property var languages: []
     property string currentLang: "English (US)"
     // Language-install progress: langBusy shows the bar; langPercent < 0 = indeterminate (no % yet).
@@ -53,9 +55,53 @@ Kirigami.Dialog {
             return;
         StoandlClient.fetch(dialog, [["watchDetails"], ["devConnectionStatus"], ["listLanguages"]], function (r) {
             dialog.details = (r[0].kind === "ok") ? r[0] : ({});
-            dialog.devOn = r[1].active === true;
+            dialog.applyDevStatus(r[1]);
             dialog.applyLanguages(r[2]);
         });
+    }
+
+    function applyDevStatus(st) {
+        dialog.devOn = st.active === true;
+        dialog.devError = st.kind === "error" ? (st.tail || "unknown error") : "";
+    }
+
+    // The switch's start/stop; false when the daemon refused (the switch then reverts).
+    function setDevConnection(on) {
+        var r = on ? StoandlClient.startDevConnection() : StoandlClient.stopDevConnection();
+        if (r.kind !== "ok") {
+            dialog.toast("Developer connection: " + (r.tail || r.kind));
+            return false;
+        }
+        dialog.devOn = on;
+        dialog.devError = "";
+        if (on)
+            devRecheck.restart();
+        else
+            dialog.toast("Developer connection stopped");
+        return true;
+    }
+
+    // The server binds after StartDevConnection answers: a taken port shows in the status a moment later
+    // (the inline message, and the switch reads off).
+    function recheckDevConnection() {
+        dialog.applyDevStatus(StoandlClient.devConnectionStatus());
+        if (dialog.devOn)
+            dialog.toast("Developer connection · listening on port 9000");
+    }
+    Timer {
+        id: devRecheck
+        interval: 600
+        onTriggered: dialog.recheckDevConnection()
+    }
+
+    // Smoke (mock only): a start whose bind fails, with MOCK_DEV_ERROR, shows the message; then stops.
+    function smokeDevConnection() {
+        dialog.setDevConnection(true);
+        devRecheck.stop();
+        dialog.recheckDevConnection();
+        console.log("stoandl-smoke: developer connection on=" + dialog.devOn + " error='" + dialog.devError
+                    + "' message='" + (dialog.devError !== "" ? devErrorMessage.text : "") + "'");
+        dialog.setDevConnection(false);
     }
 
     function loadLanguages() {
@@ -201,18 +247,17 @@ Kirigami.Dialog {
                     QQC2.Switch {
                         checked: dialog.devOn
                         onToggled: {
-                            var r = checked ? StoandlClient.startDevConnection()
-                                            : StoandlClient.stopDevConnection();
-                            if (r.kind === "ok") {
-                                dialog.devOn = checked;
-                                dialog.toast(checked ? ("Developer connection · listening on " + (r.port || "9000"))
-                                                     : "Developer connection stopped");
-                            } else {
-                                checked = dialog.devOn;   // revert
-                                dialog.toast("Developer connection: " + (r.tail || r.kind));
-                            }
+                            if (!dialog.setDevConnection(checked))
+                                checked = Qt.binding(function () { return dialog.devOn; });   // revert
                         }
                     }
+                }
+                Kirigami.InlineMessage {
+                    id: devErrorMessage
+                    Layout.fillWidth: true
+                    visible: dialog.devError !== ""
+                    type: Kirigami.MessageType.Error
+                    text: "Developer connection failed: " + dialog.devError
                 }
             }
 

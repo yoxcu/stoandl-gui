@@ -78,6 +78,7 @@ qt_add_qml_module(stoandl-gui
         qml/AppPermissionsDialog.qml
         qml/NotificationsPage.qml
         qml/WatchCardPreview.qml
+        qml/WatchShapeIndicator.qml
         qml/SettingsPage.qml
         qml/CalendarsSettingsPage.qml
         qml/WatchSettingsPage.qml

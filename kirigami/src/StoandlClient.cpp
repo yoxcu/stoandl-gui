@@ -371,6 +371,15 @@ QVariant watchRows(const QVariantList &records)
         m[QStringLiteral("connected")] = (f.value(1) == QStringLiteral("connected"));
         // Connected in its recovery firmware (PRF): only the firmware flash, core dump and logs work.
         m[QStringLiteral("recovery")]  = (f.value(1) == QStringLiteral("recovery"));
+        // The case, from libpebble3's model table: #rrggbb (empty: no model colour), round|rect.
+        m[QStringLiteral("color")]     = f.value(4);
+        m[QStringLiteral("accent")]    = f.value(5);
+        m[QStringLiteral("shape")]     = f.value(6);
+        // A firmware install's reboot on a connecting watch: reboot:<version> | prf:<version> | empty.
+        const QString updating = f.value(7);
+        const int colon = updating.indexOf(QLatin1Char(':'));
+        m[QStringLiteral("updating")]        = colon < 0 ? QString() : updating.left(colon);
+        m[QStringLiteral("updatingVersion")] = colon < 0 ? QString() : updating.mid(colon + 1);
         rows.append(m);
     }
     return rows;
@@ -1381,7 +1390,7 @@ namespace {
 QVariant devConnectionMap(const Status &s)
 {
     QVariantMap m = statusMap(s);
-    // ok:active / ok:inactive / notready:
+    // ok:active / ok:inactive / error:<msg> (its last start failed, e.g. port 9000 taken) / notready:
     m[QStringLiteral("active")] = (s.kind == QStringLiteral("ok") && s.tail == QStringLiteral("active"));
     return m;
 }

@@ -140,6 +140,15 @@ Kirigami.ScrollablePage {
         StoandlClient.requestFirmwareCheck(states.join(","));
     }
 
+    // A watch coming back from a firmware install's reboot (ListWatches' updating), "" otherwise.
+    function watchUpdatingLabel(w) {
+        if (w.updating === "reboot")
+            return "Installing PebbleOS " + w.updatingVersion + "…";
+        if (w.updating === "prf")
+            return "Rebooting into recovery to install " + w.updatingVersion;
+        return "";
+    }
+
     // The Battery page starts from this page's watch list (and follows watchesChanged after that).
     function openBattery() { return applicationWindow().pushPage(batteryPageComponent, { watchRows: page.watches }); }
 
@@ -208,6 +217,18 @@ Kirigami.ScrollablePage {
         function onDaemonUpChanged() {
             if (StoandlClient.daemonUp && page.loadsStarted)
                 StoandlClient.refreshWatches();   // → applyWatches → the firmware check
+        }
+    }
+    // STOANDL_SMOKE_FLASH: a flash's reboot as the watch list's row says it, on whichever tab the walk is.
+    Connections {
+        target: StoandlClient
+        enabled: StoandlClient.smokeMs > 0
+        function onWatchesChanged(rows) {
+            for (var i = 0; i < rows.length; ++i) {
+                if (page.watchUpdatingLabel(rows[i]) !== "")
+                    console.log("stoandl-smoke: watch row " + rows[i].name + " " + rows[i].state + ": "
+                                + page.watchUpdatingLabel(rows[i]));
+            }
         }
     }
     Connections {
@@ -287,7 +308,22 @@ Kirigami.ScrollablePage {
             var shot = StoandlClient.takeScreenshot();
             console.log("stoandl-smoke: screenshot start " + shot.kind + ":" + shot.tail
                         + " running=" + ("screenshot" in StoandlClient.tasks));
+            // The developer switch (mock only: it opens port 9000 on a real daemon), MOCK_DEV_ERROR its failure.
+            if (StoandlClient.daemonVersion.indexOf("mock") === 0) {
+                applicationWindow().smokeWhenIdle(function () {
+                    dd.openFor();
+                    applicationWindow().smokeWhenIdle(function () { dd.smokeDevConnection(); dd.close(); });
+                });
+            }
         }
+        // The known watches' case swatches as drawn (ListWatches' color/accent/shape).
+        var cases = [];
+        for (var i = 0; i < knownWatches.count; ++i) {
+            var sw = knownWatches.itemAt(i).caseSwatch;
+            cases.push(page.watches[i].name + "=" + sw.color + "/" + (sw.border.width > 1 ? sw.border.color : "none")
+                       + "/" + (sw.round ? "round" : "rect") + " " + sw.width + "x" + sw.height);
+        }
+        console.log("stoandl-smoke: watch cases " + cases.join(", "));
         var bp = page.openBattery();
         applicationWindow().smokeWhenIdle(function () {
             console.log("stoandl-smoke: battery kind=" + (bp.insights ? bp.insights.kind : "none")
@@ -617,11 +653,21 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         spacing: Kirigami.Units.smallSpacing
 
-                        Kirigami.Heading {
-                            level: 2
-                            text: page.connectedWatch ? page.connectedWatch.name : ""
-                            elide: Text.ElideRight
+                        RowLayout {
                             Layout.fillWidth: true
+                            spacing: Kirigami.Units.smallSpacing
+                            WatchShapeIndicator {
+                                Layout.alignment: Qt.AlignVCenter
+                                caseColor: page.connectedWatch ? (page.connectedWatch.color || "") : ""
+                                accent: page.connectedWatch ? (page.connectedWatch.accent || "") : ""
+                                round: page.connectedWatch !== null && page.connectedWatch.shape === "round"
+                            }
+                            Kirigami.Heading {
+                                level: 2
+                                text: page.connectedWatch ? page.connectedWatch.name : ""
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
                         }
                         StatusChip {
                             label: page.connectedWatch && page.connectedWatch.transport !== ""
@@ -687,11 +733,13 @@ Kirigami.ScrollablePage {
             visible: StoandlClient.daemonUp && page.watches.length > 0
 
             Repeater {
+                id: knownWatches
                 model: page.watches
 
                 delegate: FormCard.AbstractFormDelegate {
                     id: watchRow
                     required property var modelData
+                    readonly property alias caseSwatch: swatchItem
 
                     // Tap connects (unless already active, or connected in recovery).
                     onClicked: {
@@ -702,12 +750,17 @@ Kirigami.ScrollablePage {
                     contentItem: RowLayout {
                         spacing: Kirigami.Units.largeSpacing
 
-                        Kirigami.Icon {
-                            source: "chronometer-symbolic"
-                            color: watchRow.modelData.connected ? Kirigami.Theme.positiveTextColor
-                                                                : Kirigami.Theme.disabledTextColor
+                        // The case (colour, accent, round or not), in the space of a medium icon.
+                        Item {
                             implicitWidth: Kirigami.Units.iconSizes.medium
                             implicitHeight: Kirigami.Units.iconSizes.medium
+                            WatchShapeIndicator {
+                                id: swatchItem
+                                anchors.centerIn: parent
+                                caseColor: watchRow.modelData.color || ""
+                                accent: watchRow.modelData.accent || ""
+                                round: watchRow.modelData.shape === "round"
+                            }
                         }
 
                         ColumnLayout {
@@ -727,7 +780,8 @@ Kirigami.ScrollablePage {
                                          + (watchRow.modelData.battery !== "" ? " · " + watchRow.modelData.battery + "%" : ""))
                                       : watchRow.modelData.state === "recovery"
                                         ? "In recovery (PRF) — flash a firmware to bring it back"
-                                        : (watchRow.modelData.state === "connecting" ? "Connecting…" : "disconnected")
+                                        : page.watchUpdatingLabel(watchRow.modelData)
+                                          || (watchRow.modelData.state === "connecting" ? "Connecting…" : "disconnected")
                                 elide: Text.ElideRight
                                 font: Kirigami.Theme.smallFont
                                 opacity: 0.7

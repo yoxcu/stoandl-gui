@@ -336,7 +336,9 @@ are built against the stored values, not the previous open's), the permission re
 banners …`) and one app's permission dialog rows (`stoandl-smoke: perms key=status, …`), read-only;
 `WatchPage` logs the firmware answer (`stoandl-smoke: firmware checking=… kind=… update=…`), opens the
 details dialog and logs its firmware state, forces a re-check, runs Sync now and takes a screenshot
-(whose preview Main.qml opens and closes) (all only with a watch connected), hands the pairing dialog the
+(whose preview Main.qml opens and closes), and (mock only) turns the dialog's developer connection on and
+off (`stoandl-smoke: developer connection on=… error=… message=…`) (all only with a watch connected),
+logs the known watches' case swatches as drawn (`stoandl-smoke: watch cases <name>=<fill>/<accent>/<shape>`), hands the pairing dialog the
 daemon's search states (the bare `pending:`, a pause note, a timeout's hint and Retry) and (mock only)
 opens it with Bluetooth Classic off, pushes `BatteryPage` even with no watch connected, walks
 Disconnect → Connect and (mock only) the mute chip's Resume and a switch to the other known watch with
@@ -345,7 +347,9 @@ its row's Connect and back (`stoandl-smoke: switch watch to …`); with the daem
 Quiet Time round trip writes the watch's own window back afterwards (the hook also runs against a real
 daemon). With `STOANDL_SMOKE_FLASH=1` the `WatchPage` hook also flashes a `.pbz` that doesn't exist, as
 Settings → Diagnostics & developer does (the mock walks any path, a real daemon refuses a missing file),
-and the app prints every normalised `firmwareStatus → <kind>` line — how the `prf` handling is checked
+and the app prints every normalised `firmwareStatus → <kind>` line and each watch row a flash's reboot
+relabels (`stoandl-smoke: watch row <name> connecting: Installing PebbleOS <v>…`, or `Rebooting into
+recovery to install <v>` for a downgrade) — how the `prf` handling is checked
 end to end (run with a `STOANDL_SMOKE_MS` of ~2400 so the ~11 s walk ends before the quit, ~1900 to reach
 Settings → Diagnostics & developer while the watch is in recovery). This harness is how the
 delegate-binding scope trap below was caught, so it is worth keeping honest. The mock's
@@ -358,7 +362,8 @@ header toolbar still built its buttons: keep a page's actions in place and chang
 mock never reaches: `MOCK_NO_WATCH=1` (paired, nothing connected), `MOCK_PAIR_PAUSE=bt|busy|slept`
 (each pairing window starts with that "can't discover" note), `MOCK_HB_UNKNOWN=1` (unverified heartbeat
 layout), `MOCK_FW_DOWNGRADE=1` (every sideload is a downgrade through recovery; the watch lists as
-`recovery` while it is flashed there, like on the daemon), `MOCK_FW_DOWNGRADE=drop` (the same, but the watch
+`recovery` while it is flashed there, like on the daemon; a flash's reboot lists it as `connecting` with
+ListWatches' `updating` set), `MOCK_FW_DOWNGRADE=drop` (the same, but the watch
 comes back on its normal firmware and the daemon reports the dropped downgrade as `failed:`),
 `MOCK_FW_AUTOSTART=<s>` (a flash the GUI didn't start, seen only through `FirmwareProgress`) and
 `MOCK_LINK_PAUSE=manual|quiet_time` (the Watch page starts with that link-paused banner; the smoke walks
@@ -368,7 +373,9 @@ list; the mock prints each check as `mock: CheckFirmware #n`, so a smoke log sho
 `MOCK_FW=<tag>` (the one firmware knob: what the watch runs, default `v4.47.3`; it decides the watch prefs'
 `needsfw` flags and "Needs PebbleOS" notes and the options left out, e.g. no m/s or knots in `unitsWind` below
 `v4.42.0`, and from `v4.42.0` the five Quiet Time schedules replace the four `dndWeek*` rows, which SetWatchPref
-then refuses like the daemon) and `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`).
+then refuses like the daemon), `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`) and
+`MOCK_DEV_ERROR=<msg>` (the developer connection's bind fails: StartDevConnection still answers `ok:9000`,
+DevConnectionStatus then `error:<msg>`, as on the daemon with port 9000 taken).
 
 ## Hard rules
 - **The interface has eleven signals (`WatchesChanged`/`FirmwareProgress`/`LockerChanged`/
@@ -414,7 +421,9 @@ then refuses like the daemon) and `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications
   prototype's dark hexes are a density spec, not a color spec. The one exception is
   `WatchCardPreview` (the Alerts page and the per-app dialog): it depicts the watch's own notification
   card — white, black text, a banner in the app's colour — so it looks the same in either theme. Its
-  `lines` is the GUI's only copy of the daemon's app-name rule (`watchFields()`).
+  `lines` is the GUI's only copy of the daemon's app-name rule (`watchFields()`). So is
+  `WatchShapeIndicator` (the Watch tab's rows and hero): the case colours ListWatches reports, with a
+  theme-coloured outline when the case has no accent and a theme fill when it has no colour.
 - Row actions are **inline** (trailing buttons in the delegate), **not kebabs**. Switching watches is
   one of them: the daemon follows no wrist, so each known, disconnected watch's row has Connect
   (`Connect(name)`, which moves the daemon's one connect goal to it).
@@ -449,7 +458,8 @@ the daemon pokes it when an async sync adds/drops calendars after a source CRUD)
 `PermissionRequestsChanged()` (re-call PluginList / PermPending) and `ConfigChanged(s key)` (a
 stoandl.conf key was written, by any client or the daemon: re-call GetConfig) — consumed on top of
 polling (see Hard rules).
-The GUI also consumes daemon-side hooks beyond the original 51 methods: `transport` on ListWatches +
+The GUI also consumes daemon-side hooks beyond the original 51 methods: `transport` on ListWatches (and its
+case `color`/`accent`/`shape` and a firmware install's `updating`, columns 5–8) +
 `synced` on ListApps (#4); `GetSyncStatus` (#5; its 5th column `key` names the service's master key —
 `SetSyncEnabled` is an alias for SetConfig of it, and the GUI no longer calls it); `ExtList.config` (and its 9th column, the last stderr line) +
 `ExtConfigSchema`/`ExtGetConfig`/`ExtSetConfig` (#7); `GetHealthSummary`/`GetHealthSeries` (#8);
