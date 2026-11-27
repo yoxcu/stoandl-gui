@@ -57,9 +57,14 @@ front-end used to ship alongside; it was retired on 2026-10-15.)
   Per-refresh `NameHasOwner` is gone: `NameOwnerChanged` tracks the daemon after the start-up probe.
 - **Slow actions run, not block.** `StoandlClient.run(owner, ["name", args…], callback)` runs one
   `readSpec()` row without blocking, like a one-read `fetch()` but never dropped for a newer call: the
-  syncs, the city search, `LaunchApp`, `UpdateFirmware`, `Ping` and `Transcribe` (their rows carry the
-  CLI's 120 s timeout; `afterRead()` starts the flash poll for UpdateFirmware). The syncs, the search,
-  LaunchApp and UpdateFirmware have no blocking `Q_INVOKABLE` at all, so nothing can freeze the UI on them.
+  syncs, the city search, `LaunchApp`, `UpdateFirmware`, `Ping`, `Transcribe` and the language packs'
+  `InstallLanguage`/`UseLanguage`/`RemoveLanguage`, which ask the watch first (their rows carry the CLI's
+  120 s timeout; `afterRead()` starts the flash poll for UpdateFirmware and the install poll for
+  InstallLanguage). The syncs, the search, LaunchApp, UpdateFirmware and those three have no blocking
+  `Q_INVOKABLE` at all, so nothing can freeze the UI on them. `ListLanguages` and `LanguagePacks` (the packs
+  on the watch, `{kind, slotsMax, packs:[{slot, locale, name, version, active, kind}]}`, `unavailable:` on
+  one-pack firmware) are fetched with the same timeout: the first may fetch the published manifest, the
+  second asks the watch. The watch details dialog fetches them for their own owner, so the facts don't wait.
   `callsInFlight` counts every asynchronous call; its `userCallsInFlight` part (fetch and run, what
   someone waits for) drives Main.qml's one thin indeterminate bar along the top (after 300 ms).
 - **Watch tasks.** Sideload, screenshot, watch logs and core dump only start on the daemon
@@ -337,7 +342,11 @@ banners …`) and one app's permission dialog rows (`stoandl-smoke: perms key=st
 `WatchPage` logs the firmware answer (`stoandl-smoke: firmware checking=… kind=… update=…`), opens the
 details dialog and logs its firmware state, forces a re-check, runs Sync now and takes a screenshot
 (whose preview Main.qml opens and closes), and (mock only) turns the dialog's developer connection on and
-off (`stoandl-smoke: developer connection on=… error=… message=…`) (all only with a watch connected),
+off (`stoandl-smoke: developer connection on=… error=… message=…`), then walks its Language view
+(`stoandl-smoke: language packs kind=… slots=n/4 […] current=… catalog […] section=…`; with `MOCK_LANG=multi` a
+switch to slot 1, the duplicate de_DE switching back, the fifth install refused, the active pack's removal
+through its confirm and English: `stoandl-smoke: language use|duplicate|fifth install|remove confirm|removed|english …`)
+(all only with a watch connected),
 logs the known watches' case swatches as drawn (`stoandl-smoke: watch cases <name>=<fill>/<accent>/<shape>`), hands the pairing dialog the
 daemon's search states (the bare `pending:`, a pause note, a timeout's hint and Retry) and (mock only)
 opens it with Bluetooth Classic off, pushes `BatteryPage` even with no watch connected, walks
@@ -375,7 +384,11 @@ list; the mock prints each check as `mock: CheckFirmware #n`, so a smoke log sho
 `v4.42.0`, and from `v4.42.0` the five Quiet Time schedules replace the four `dndWeek*` rows, which SetWatchPref
 then refuses like the daemon), `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`) and
 `MOCK_DEV_ERROR=<msg>` (the developer connection's bind fails: StartDevConnection still answers `ok:9000`,
-DevConnectionStatus then `error:<msg>`, as on the daemon with port 9000 taken).
+DevConnectionStatus then `error:<msg>`, as on the daemon with port 9000 taken) and `MOCK_LANG=multi|single`
+(firmware that keeps several language packs or one; multi by default from `MOCK_FW` `v4.42.0`: four slots in use,
+one fonts-only, so LanguagePacks/UseLanguage/RemoveLanguage answer with the daemon's texts and an install is
+refused until one is removed; single answers them `unavailable:`; the catalog's `pebbleos` row is listed only
+while `language.download` is `true`).
 
 ## Hard rules
 - **The interface has eleven signals (`WatchesChanged`/`FirmwareProgress`/`LockerChanged`/

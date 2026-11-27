@@ -153,7 +153,8 @@ public:
     // is dropped for a newer one), unless `owner` died first. These have no blocking wrapper, only run():
     // launchApp(id), syncWeather(), syncCalendar(), syncHealth() -> {kind,ok,tail};
     // searchWeatherPlace(query) -> {kind,ok,tail,places:[{name,lat,lon,region,country}]};
-    // updateFirmware() -> {kind,ok,tail}, and on ok the firmware poll starts.
+    // updateFirmware() -> {kind,ok,tail}, and on ok the firmware poll starts; installLanguage(query),
+    // useLanguage(pack), removeLanguage(pack) -> {kind,ok,tail} (below).
     Q_INVOKABLE void run(QObject *owner, const QVariantList &call, const QJSValue &callback);
 
     // --- typed wrappers: Watch screen --------------------------------------
@@ -343,7 +344,9 @@ public:
 
     // Language packs (install is async -> languageStatus poll, 0.6 s, 180 s ceiling).
     Q_INVOKABLE QVariantList listLanguages();            // -> [{id,isoLocal,displayName,installed,source}]
-    Q_INVOKABLE QVariantMap  installLanguage(const QString &query); // InstallLanguage() ; on ok starts the poll
+    // Run-only (they wait on the watch): installLanguage(query) -> {kind,ok,tail}, on ok the install poll starts;
+    // useLanguage(slot|locale|"english") and removeLanguage(slot) -> {kind,ok,tail}. Fetch-only: languagePacks
+    // -> {kind,ok,tail,slotsMax,packs:[{slot,locale,name,version,active,kind}]} (kind unavailable: one-pack firmware).
     Q_INVOKABLE QVariantMap  sideloadLanguage(const QUrl &fileUrl); // SideloadLanguage(.pbl abs path) ; starts poll
     Q_INVOKABLE void         stopLanguagePoll();
 

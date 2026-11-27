@@ -1131,19 +1131,38 @@ QVariant languageRows(const QVariantList &records)
     }
     return rows;
 }
+
+// LanguagePacks() -> ok: then one `slot\tlocale\tname\tversion\tactive\tkind` record per line (none active =
+// built-in English), split by line as placesMap does; unavailable: on firmware that keeps one pack.
+QVariant languagePacksMap(const Status &st)
+{
+    QVariantMap m = statusMap(st);
+    QVariantList packs;
+    if (st.ok()) {
+        const QStringList lines = st.tail.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        for (const QString &line : lines) {
+            const QStringList f = line.split(QLatin1Char('\t'));
+            if (f.size() < 5)
+                continue;
+            QVariantMap p;
+            p[QStringLiteral("slot")]    = f.at(0).toInt();
+            p[QStringLiteral("locale")]  = f.at(1);
+            p[QStringLiteral("name")]    = f.at(2);
+            p[QStringLiteral("version")] = f.at(3);
+            p[QStringLiteral("active")]  = f.at(4) == QLatin1String("yes");
+            p[QStringLiteral("kind")]    = f.value(5);
+            packs.append(p);
+        }
+    }
+    m[QStringLiteral("packs")] = packs;
+    m[QStringLiteral("slotsMax")] = 4;   // libpebble3's MAX_LANGUAGE_PACKS
+    return m;
+}
 } // namespace
 
 QVariantList StoandlClient::listLanguages()
 {
     return read(QStringLiteral("listLanguages")).toList();
-}
-
-QVariantMap StoandlClient::installLanguage(const QString &query)
-{
-    const Status s = callStatus(QStringLiteral("InstallLanguage"), {query});
-    if (s.kind == QStringLiteral("ok"))
-        startLanguagePoll();
-    return statusMap(s);
 }
 
 QVariantMap StoandlClient::sideloadLanguage(const QUrl &fileUrl)
@@ -2896,7 +2915,10 @@ const ReadSpec *readSpec(const QString &name)
         { QStringLiteral("linkPause"),        { "LinkPause",         nullptr,  "",   nullptr,          statusVariant } },
         { QStringLiteral("watchDetails"),     { "WatchDetails",      nullptr,  "",   nullptr,          watchDetailsMap } },
         { QStringLiteral("devConnectionStatus"), { "DevConnectionStatus", nullptr, "", nullptr,        devConnectionMap } },
-        { QStringLiteral("listLanguages"),    { "ListLanguages",     nullptr,  "",   languageRows,     nullptr } },
+        // With language.download on the daemon may fetch the published manifest first (up to 10 s).
+        { QStringLiteral("listLanguages"),    { "ListLanguages",     nullptr,  "",   languageRows,     nullptr, SLOW_CALL_TIMEOUT_MS } },
+        // The packs on the watch: each asks the watch (up to 15 s).
+        { QStringLiteral("languagePacks"),    { "LanguagePacks",     nullptr,  "",   nullptr,  languagePacksMap, SLOW_CALL_TIMEOUT_MS } },
         { QStringLiteral("listCalendars"),    { "ListCalendars",     nullptr,  "",   calendarRows,     nullptr } },
         { QStringLiteral("listCalendarSources"), { "ListCalendarSources", nullptr, "", calendarSourceRows, nullptr } },
         { QStringLiteral("healthProfile"),    { "GetHealthProfile",  nullptr,  "",   healthProfileMap, nullptr } },
@@ -2916,6 +2938,10 @@ const ReadSpec *readSpec(const QString &name)
         { QStringLiteral("launchApp"),        { "LaunchApp",         nullptr,  "s",  nullptr,  statusVariant, SLOW_CALL_TIMEOUT_MS } },
         { QStringLiteral("ping"),             { "Ping",              nullptr,  "",   nullptr,  statusVariant, SLOW_CALL_TIMEOUT_MS } },
         { QStringLiteral("transcribe"),       { "Transcribe",        nullptr,  "s",  nullptr,  statusVariant, SLOW_CALL_TIMEOUT_MS } },
+        // Language packs: each asks the watch first (its slots, up to 15 s). afterRead() starts the install poll.
+        { QStringLiteral("installLanguage"),  { "InstallLanguage",   nullptr,  "s",  nullptr,  statusVariant, SLOW_CALL_TIMEOUT_MS } },
+        { QStringLiteral("useLanguage"),      { "UseLanguage",       nullptr,  "s",  nullptr,  statusVariant, SLOW_CALL_TIMEOUT_MS } },
+        { QStringLiteral("removeLanguage"),   { "RemoveLanguage",    nullptr,  "s",  nullptr,  statusVariant, SLOW_CALL_TIMEOUT_MS } },
     };
     const auto it = READS.constFind(name);
     return it == READS.constEnd() ? nullptr : &it.value();
@@ -2975,6 +3001,8 @@ void StoandlClient::afterRead(const QString &name, const QVariant &value)
 {
     if (name == QLatin1String("updateFirmware") && value.toMap().value(QStringLiteral("ok")).toBool()) {
         startFirmwarePoll();
+    } else if (name == QLatin1String("installLanguage") && value.toMap().value(QStringLiteral("ok")).toBool()) {
+        startLanguagePoll();
     } else if (name == QLatin1String("voiceModels") && !m_readErrors.contains(name)) {
         // The schema's model and voice dropdowns list what is installed: a download or removal changes them.
         QString installed = QStringLiteral("#");   // never null: null means "not read yet"

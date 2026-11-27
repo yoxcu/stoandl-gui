@@ -29,6 +29,15 @@ Kirigami.Dialog {
     // Language-install progress: langBusy shows the bar; langPercent < 0 = indeterminate (no % yet).
     property bool langBusy: false
     property int langPercent: -1
+    // The packs on the watch (LanguagePacks: {kind, slotsMax, packs}); kind ok only on firmware that keeps
+    // several (PebbleOS 4.42), unavailable on one-pack firmware, where the section stays hidden.
+    property var langPacks: ({})
+    readonly property bool multiPack: langPacks.kind === "ok"
+    readonly property var packs: multiPack ? langPacks.packs : []
+    readonly property bool slotsFull: multiPack && packs.length >= langPacks.slotsMax
+    // A switch or removal on its way to the watch.
+    property bool langSwitching: false
+    readonly property bool langLocked: langBusy || langSwitching
     // Firmware: StoandlClient's cached, asynchronous CheckFirmware answer (the Watch page keeps it
     // current), shown beside the version; "Check for updates" asks again and toasts the outcome.
     readonly property var fw: StoandlClient.firmwareInfo
@@ -53,11 +62,12 @@ Kirigami.Dialog {
         open();
         if (!StoandlClient.daemonUp)
             return;
-        StoandlClient.fetch(dialog, [["watchDetails"], ["devConnectionStatus"], ["listLanguages"]], function (r) {
+        StoandlClient.fetch(dialog, [["watchDetails"], ["devConnectionStatus"]], function (r) {
             dialog.details = (r[0].kind === "ok") ? r[0] : ({});
             dialog.applyDevStatus(r[1]);
-            dialog.applyLanguages(r[2]);
         });
+        // Apart: both may wait on the watch or the network, the facts above don't.
+        dialog.loadLanguages();
     }
 
     function applyDevStatus(st) {
@@ -104,13 +114,25 @@ Kirigami.Dialog {
         dialog.setDevConnection(false);
     }
 
+    // The language reads' own fetch owner: a fetch for `dialog` (the facts) would drop them.
+    QtObject { id: langReads }
+
     function loadLanguages() {
         if (StoandlClient.daemonUp)
-            StoandlClient.fetch(dialog, ["listLanguages"], dialog.applyLanguages);
+            StoandlClient.fetch(langReads, [["listLanguages"], ["languagePacks"]], function (r) {
+                dialog.applyLanguages(r[0], r[1]);
+            });
     }
 
-    function applyLanguages(rows) {
+    function applyLanguages(rows, packsMap) {
         languages = rows;
+        langPacks = packsMap || ({});
+        if (multiPack) {
+            // The active pack, else the built-in language.
+            var active = packs.find(function (p) { return p.active; });
+            currentLang = active ? active.name : "English";
+            return;
+        }
         // Reset first so a snapshot with no installed pack doesn't show a stale one.
         currentLang = "—";
         for (var i = 0; i < rows.length; ++i) {
@@ -118,10 +140,119 @@ Kirigami.Dialog {
         }
     }
 
+    // The daemon's sameLocale: `de-DE`, `de_de` and `de_DE` are one locale.
+    function sameLocale(a, b) {
+        return String(a).replace(/-/g, "_").toLowerCase() === String(b).replace(/-/g, "_").toLowerCase();
+    }
+
+    // The translation pack on the watch in `locale`, or null (one-pack firmware: always null).
+    function packFor(locale) {
+        return packs.find(function (p) { return p.kind === "translation" && dialog.sameLocale(p.locale, locale); }) || null;
+    }
+
+    // A catalog row: a locale already in a slot is switched to, not installed again (the daemon refuses that).
+    function pickLanguage(row) {
+        var onWatch = packFor(row.isoLocal);
+        if (onWatch) {
+            if (onWatch.active)
+                dialog.toast(onWatch.name + " is the watch's language");
+            else
+                dialog.useLanguage(row.isoLocal);
+            return;
+        }
+        if (!multiPack && row.installed) {
+            dialog.toast(row.displayName + " already loaded");
+            return;
+        }
+        if (slotsFull) {
+            dialog.toast("All " + langPacks.slotsMax + " language slots are in use: remove a pack first");
+            return;
+        }
+        dialog.installLanguage(row.id, row.displayName);
+    }
+
+    function installLanguage(id, label) {
+        dialog.langSwitching = true;
+        StoandlClient.run(dialog, ["installLanguage", id], function (r) {
+            dialog.langSwitching = false;
+            if (r.ok) { dialog.langBusy = true; dialog.langPercent = -1; }
+            dialog.toast(r.ok ? ("Loading " + label + " onto watch…") : ("Language: " + (r.tail || r.kind)));
+        });
+    }
+
+    // UseLanguage / RemoveLanguage by slot, locale or "english"; both answer once the watch has.
+    function useLanguage(pack) { dialog.packAction("useLanguage", pack); }
+    function removeLanguage(pack) { dialog.packAction("removeLanguage", pack); }
+    function packAction(call, pack) {
+        dialog.langSwitching = true;
+        StoandlClient.run(dialog, [call, pack], function (r) {
+            dialog.langSwitching = false;
+            dialog.toast(r.ok ? r.tail : ("Language: " + (r.tail || r.kind)));
+            dialog.loadLanguages();
+        });
+    }
+
+    // Remove asks first: the pack has to be downloaded again to come back.
+    function confirmRemove(pack) {
+        return applicationWindow().confirm("Remove " + pack.name,
+            "Frees slot " + pack.slot + " on the watch." + (pack.active
+                ? " It is the watch's language: removing it switches the watch to English." : ""),
+            "Remove", "edit-delete-remove-symbolic", function () { dialog.removeLanguage(String(pack.slot)); });
+    }
+
+    // Smoke (mock only, MOCK_LANG=multi): the slots, a use, the duplicate locale switching, the fifth install
+    // refused, a removal through its confirm, English; each step once the last one's reads are in.
+    function smokeLanguages() {
+        var win = applicationWindow();
+        function slots() {
+            return dialog.packs.map(function (p) { return p.slot + ":" + p.locale + (p.active ? "*" : "") + "/" + p.kind; }).join(",");
+        }
+        function marks() {
+            return dialog.languages.map(function (l) {
+                var p = dialog.packFor(l.isoLocal);
+                return l.isoLocal + "=" + (p ? "slot" + p.slot : dialog.slotsFull ? "full" : l.source);
+            }).join(",");
+        }
+        dialog.view = "language";
+        console.log("stoandl-smoke: language packs kind=" + dialog.langPacks.kind + " slots=" + dialog.packs.length
+                    + "/" + dialog.langPacks.slotsMax + " [" + slots() + "] current=" + dialog.currentLang
+                    + " catalog [" + marks() + "] section=" + packSection.visible);
+        if (!dialog.multiPack)
+            return;
+        dialog.useLanguage("1");
+        win.smokeWhenIdle(function () {
+            console.log("stoandl-smoke: language use slot 1 -> current=" + dialog.currentLang + " [" + slots() + "]");
+            var de = dialog.languages.find(function (l) { return l.isoLocal === "de_DE"; });
+            dialog.pickLanguage(de);   // on the watch: switched to, not installed
+            win.smokeWhenIdle(function () {
+                console.log("stoandl-smoke: language duplicate de_DE -> current=" + dialog.currentLang);
+                var es = dialog.languages.find(function (l) { return !dialog.packFor(l.isoLocal); });
+                StoandlClient.run(dialog, ["installLanguage", es.id], function (r) {
+                    console.log("stoandl-smoke: language fifth install " + es.isoLocal + " -> " + r.kind + ":" + r.tail);
+                });
+                win.smokeWhenIdle(function () {
+                    var active = dialog.packs.find(function (p) { return p.active; });
+                    var dlg = dialog.confirmRemove(active);
+                    console.log("stoandl-smoke: language remove confirm '" + dlg.title + "' · " + dlg.subtitle);
+                    dlg.close();
+                    dialog.removeLanguage(String(active.slot));
+                    win.smokeWhenIdle(function () {
+                        console.log("stoandl-smoke: language removed -> current=" + dialog.currentLang + " [" + slots()
+                                    + "] catalog [" + marks() + "]");
+                        dialog.useLanguage("english");
+                        win.smokeWhenIdle(function () {
+                            console.log("stoandl-smoke: language english -> current=" + dialog.currentLang + " [" + slots() + "]");
+                        });
+                    });
+                });
+            });
+        });
+    }
+
     Connections {
         target: StoandlClient
         function onLanguageStatus(kind, percent, detail) {
-            if (kind === "success") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Language pack installed"); dialog.loadLanguages(); }
+            if (kind === "success") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Language pack installed"); dialog.loadLanguages(); }   // the catalog and the slots
             else if (kind === "failed") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Language install failed: " + detail); }
             else if (kind === "disconnected") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Watch disconnected during install"); }
             else if (kind === "timeout") { dialog.langBusy = false; dialog.langPercent = -1; dialog.toast("Language install timed out"); }
@@ -170,6 +301,54 @@ Kirigami.Dialog {
                 visible: parent.parent.soon
                 label: "SOON"
                 tint: Kirigami.Theme.disabledTextColor
+            }
+        }
+    }
+
+    // A language on the watch: built-in English or a slot's pack, with a check when it is the watch's
+    // language and (a slot) a remove button.
+    component PackRow: QQC2.ItemDelegate {
+        id: packRow
+        property string name
+        property string detail
+        property bool active: false
+        // A fonts-only or unreadable slot: nothing to switch to, it can only be removed.
+        property bool usable: true
+        property bool removable: false
+        signal removeRequested()
+        Layout.fillWidth: true
+        contentItem: RowLayout {
+            spacing: Kirigami.Units.largeSpacing
+            Kirigami.Icon {
+                source: "globe-symbolic"
+                color: packRow.active ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+                opacity: packRow.usable ? 1 : 0.5
+                implicitWidth: Kirigami.Units.iconSizes.smallMedium
+                implicitHeight: Kirigami.Units.iconSizes.smallMedium
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                opacity: packRow.usable ? 1 : 0.5
+                QQC2.Label { text: packRow.name; Layout.fillWidth: true; elide: Text.ElideRight }
+                QQC2.Label { text: packRow.detail; Layout.fillWidth: true; elide: Text.ElideRight; font: Kirigami.Theme.smallFont; opacity: 0.7 }
+            }
+            Kirigami.Icon {
+                visible: packRow.active
+                source: "checkmark-symbolic"
+                color: Kirigami.Theme.highlightColor
+                implicitWidth: Kirigami.Units.iconSizes.small
+                implicitHeight: Kirigami.Units.iconSizes.small
+            }
+            QQC2.ToolButton {
+                visible: packRow.removable
+                icon.name: "edit-delete-remove-symbolic"
+                display: QQC2.AbstractButton.IconOnly
+                text: "Remove " + packRow.name
+                QQC2.ToolTip.text: text
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                onClicked: packRow.removeRequested()
             }
         }
     }
@@ -332,15 +511,56 @@ Kirigami.Dialog {
             }
             ActionRow {
                 text: "Install from file…"; iconName: "document-open-symbolic"
-                enabled: !dialog.langBusy
+                enabled: !dialog.langLocked && !dialog.slotsFull
                 onClicked: pblDialog.open()
             }
             Kirigami.Separator { Layout.fillWidth: true }
 
+            // The packs on the watch (firmware that keeps several): built-in English, then one row per slot.
+            ColumnLayout {
+                id: packSection
+                visible: dialog.multiPack
+                Layout.fillWidth: true
+                spacing: 0
+
+                Kirigami.ListSectionHeader {
+                    Layout.fillWidth: true
+                    text: "On the watch · " + dialog.packs.length + " of " + (dialog.langPacks.slotsMax || 4) + " slots"
+                }
+                PackRow {
+                    id: englishRow
+                    enabled: !dialog.langLocked
+                    name: "English"
+                    detail: "built in"
+                    active: !dialog.packs.some(function (p) { return p.active; })
+                    onClicked: englishRow.active ? dialog.toast("English is the watch's language") : dialog.useLanguage("english")
+                }
+                Repeater {
+                    model: dialog.packs
+                    delegate: PackRow {
+                        id: slotRow
+                        required property var modelData
+                        enabled: !dialog.langLocked
+                        name: modelData.name
+                        detail: modelData.locale + " · v" + modelData.version + " · slot " + modelData.slot
+                                + (modelData.kind === "fonts" ? " · fonts only" : modelData.kind === "unreadable" ? " · unreadable" : "")
+                        active: modelData.active
+                        usable: modelData.kind === "translation"
+                        removable: true
+                        onClicked: slotRow.active ? dialog.toast(slotRow.modelData.name + " is the watch's language")
+                                                  : dialog.useLanguage(String(slotRow.modelData.slot))
+                        onRemoveRequested: dialog.confirmRemove(slotRow.modelData)
+                    }
+                }
+                Kirigami.Separator { Layout.fillWidth: true }
+            }
+
             QQC2.Label {
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.largeSpacing
-                text: "Load a language pack onto the watch. The current one is marked."
+                text: dialog.multiPack
+                    ? "Add a language pack to a free slot, or switch to one on the watch."
+                    : "Load a language pack onto the watch. The current one is marked."
                 font: Kirigami.Theme.smallFont
                 opacity: 0.7
                 wrapMode: Text.WordWrap
@@ -362,33 +582,36 @@ Kirigami.Dialog {
                 delegate: QQC2.ItemDelegate {
                     id: langRow
                     required property var modelData
+                    // The slot holding this locale (several-pack firmware), and whether it is the watch's language.
+                    readonly property var onWatch: dialog.packFor(modelData.isoLocal)
+                    readonly property bool current: dialog.multiPack ? (onWatch !== null && onWatch.active) : modelData.installed
                     Layout.fillWidth: true
-                    onClicked: {
-                        if (modelData.installed) {
-                            dialog.toast(modelData.displayName + " already loaded");
-                            return;
-                        }
-                        var r = StoandlClient.installLanguage(modelData.id);
-                        if (r.ok) { dialog.langBusy = true; dialog.langPercent = -1; }
-                        dialog.toast(r.ok ? ("Loading " + modelData.displayName + " onto watch…")
-                                          : ("Language: " + (r.tail || r.kind)));
-                    }
+                    enabled: !dialog.langLocked
+                    onClicked: dialog.pickLanguage(modelData)
                     contentItem: RowLayout {
                         spacing: Kirigami.Units.largeSpacing
                         Kirigami.Icon {
                             source: "globe-symbolic"
-                            color: langRow.modelData.installed ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+                            color: langRow.current ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
                             implicitWidth: Kirigami.Units.iconSizes.smallMedium
                             implicitHeight: Kirigami.Units.iconSizes.smallMedium
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 0
-                            QQC2.Label { text: langRow.modelData.displayName }
-                            QQC2.Label { text: langRow.modelData.id + " · " + langRow.modelData.source; font: Kirigami.Theme.smallFont; opacity: 0.7 }
+                            QQC2.Label { text: langRow.modelData.displayName; Layout.fillWidth: true; elide: Text.ElideRight }
+                            QQC2.Label {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                text: langRow.onWatch ? ("on the watch · slot " + langRow.onWatch.slot)
+                                    : dialog.slotsFull ? "remove a pack first"
+                                    : (langRow.modelData.isoLocal + " · " + langRow.modelData.source)
+                                font: Kirigami.Theme.smallFont
+                                opacity: 0.7
+                            }
                         }
                         Kirigami.Icon {
-                            visible: langRow.modelData.installed
+                            visible: langRow.current
                             source: "checkmark-symbolic"
                             color: Kirigami.Theme.highlightColor
                             implicitWidth: Kirigami.Units.iconSizes.small
