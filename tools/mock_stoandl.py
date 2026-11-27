@@ -178,12 +178,30 @@ def _http_url_err(v):
     return None if ok else "expected an http:// or https:// URL"
 
 
+# timeWindowValid (QuietTimeSchedule.parse): two '-'-separated H:MM parts, each trimmed, hour 0-23, minute 0-59.
+def _time_window_err(v):
+    if v == "":
+        return None
+    times = v.split("-")
+
+    def ok(t):
+        parts = t.strip().split(":")
+        if len(parts) != 2 or not all(re.fullmatch(r"[+-]?[0-9]+", p) for p in parts):
+            return False
+        return 0 <= int(parts[0]) <= 23 and 0 <= int(parts[1]) <= 59
+
+    if len(times) == 2 and all(ok(t) for t in times):
+        return None
+    return "expected from-to in 24-hour time (e.g. 02:00-05:00), or empty"
+
+
 # The daemon's per-key `validate` hooks in ConfigSchema.kt (text/list keys only), each as
 # value -> (error or None, what GetConfig reads back afterwards).
 CONFIG_CHECKS = {
     "weather.locations": _weather_locations,
     "firmware.github_repo": lambda v: (_github_repo_err(v), v),
     "firmware.cohorts_url": lambda v: (_http_url_err(v), v),
+    "firmware.auto_update_window": lambda v: (_time_window_err(v), v),
     "voice.url": lambda v: (_http_url_err(v) if v else None, v),
     "tts.url": lambda v: (_http_url_err(v) if v else None, v),
     "plugins.complications": lambda v: (_complications_err(v), v),
