@@ -452,7 +452,7 @@ class MockStoandl(dbus.service.Object):
              "description": "Show upcoming events below the watchface"},
             {"id": "notifRespectPhoneSilence", "type": "bool", "current": "false", "default": "false",
              "allowed": "true|false", "flags": "", "name": "Respect Phone Do Not Disturb",
-             "description": "Notifications silenced by the phone's Do Not Disturb / Focus are delivered quietly "
+             "description": "Notifications silenced by this device's Do Not Disturb / Focus are delivered quietly "
                             "(no popup, vibration or backlight)", "minFw": "4.44"},
             {"id": "notifDismissalSync", "type": "bool", "current": "false", "default": "false",
              "allowed": "true|false", "flags": "", "name": "Sync Notification Dismissals",

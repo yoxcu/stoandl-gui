@@ -31,8 +31,8 @@ timelineQuickViewEnabled	Notifications & timeline
 notifDesignStyle	Notifications & timeline		
 notifVibeDelay	Notifications & timeline	Off vibrates immediately, during the animation.	
 notifBacklight	Notifications & timeline		
-notifRespectPhoneSilence	Notifications & timeline	stoandl marks no notification as silenced, so this changes nothing; Mirror Do Not Disturb (Notifications) follows your desktop instead.	
-notifDismissalSync	Notifications & timeline		
+notifRespectPhoneSilence	Notifications & timeline	While this device is in Do Not Disturb, notifications go to the watch's history without popup, vibration or backlight; urgent ones still alert. Calls ring only for Ring during Do Not Disturb (Notifications).	
+notifDismissalSync	Notifications & timeline	With Clear dismissed notifications (Notifications > On the watch) on, what you close on this device leaves the watch's history too. Also hides what you dismissed or replied to on the wrist. A notification re-sent after you dismissed it isn't shown again.	
 notifTextSize	Notifications & timeline	On older firmware change it on the watch; Extra Large can only be set there.	
 mask	Notifications & timeline	Which alerts the watch shows and vibrates for. stoandl still sends everything; the watch filters.	
 timelineQuickViewWatchfaceFit	Notifications & timeline		
