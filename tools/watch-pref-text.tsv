@@ -64,10 +64,11 @@ speakerVolume	Speaker
 musicShowVolumeControls	Music		
 musicShowProgressBar	Music		
 musicShowAlbumArt	Music	Uses the cover stoandl sends from your player.	
-timezoneSource	Time & units	stoandl updates the watch when this device's time zone changes.	
-clock24h	Time & units		
-unitsWind	Time & units		
-unitsTemperature	Time & units		
+timezoneSource	Time, units & language	stoandl updates the watch when this device's time zone changes.	
+clock24h	Time, units & language		
+unitsWind	Time, units & language		
+unitsTemperature	Time, units & language		
+language	Time, units & language	Install packs under Firmware & language or on the Watch tab.	
 activityInsightsStyle	Health		
 stationaryMode	Motion & menus		
 menuScrollWrapAround	Motion & menus		
