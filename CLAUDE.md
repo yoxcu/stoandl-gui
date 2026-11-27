@@ -235,8 +235,13 @@ calls `i18ndc()` and we deliberately link no KF6 C++ / `KLocalizedContext`), sch
 weekday/weekend hours, a 24 h `HH:MM-HH:MM` window; an end before the start runs overnight)→`FormTextRow`
 checked as typed by `StoandlClient.normalizeSchedule()` (libpebble3's parse rules, so a bad value is
 flagged before the daemon refuses it) and sent zero-padded on Enter/focus-out only. The hours do nothing
-until the matching `<id>Enabled` bool is on (the daemon's `requires` says so), and the daemon lists
-schedules last, so each schedule row is moved under its switch.
+until the row their `requires` names allows them (`dndWeekdaySchedule` under `dndWeekdayScheduleEnabled`,
+`darkModeSchedule` under `darkMode` = Schedule; without a `requires`, the `<id>Enabled` bool), and the daemon
+lists schedules last, so each schedule row is moved under that row. A pref flagged `needsfw` (column 6: the
+watch's firmware is too old for it) leaves its section for a last group, *Needs newer watch firmware (N)*,
+collapsed like Advanced, its rows read-only with the description (which names the release) as subtitle. An
+enum whose `current` is `Unknown (n)` (a code the daemon has no option for) shows that text with nothing
+checked in the picker (`optionIndex` -1).
 
 **Stable settings rows** (`WatchSettingsPage`, `SchemaSections`). The Repeaters' model is only the
 *shape* — sections of `{key|id, type}` — and is reassigned only when it really changes, so opening a page
@@ -291,7 +296,9 @@ descriptions, searches ("quiet": schema and watch-pref hits, `stoandl-smoke: sea
 (`stoandl-smoke: revealed <key>`), then opens every entry in turn, runs its hook and goes back, and
 finally (mock only) writes a restart key back unchanged, logs the restart message, presses Restart now
 and waits for the daemon to come back with nothing pending. `WatchSettingsPage` logs the daemon's
-sections, a row its `requires` disables, `notifWindowTimeout` in seconds and a help text, resets to
+sections, a row its `requires` disables, `notifWindowTimeout` in seconds and a help text, the
+needs-newer-firmware group and the row after `darkMode` (`stoandl-smoke: needs newer firmware …`), opens an
+`Unknown (n)` enum's picker (`stoandl-smoke: unknown enum …`, with `MOCK_PREF_UNKNOWN=1`), resets to
 defaults (mock only), presses `qlBack`'s row and picks the stored option in the picker
 (`stoandl-smoke: picker …`), and round-trips a Quiet Time window. Each schema page (`SchemaSections`)
 logs where its cards and anchors sit and which rows are locked and why, opens a locked row's help
@@ -342,7 +349,10 @@ comes back on its normal firmware and the daemon reports the dropped downgrade a
 `MOCK_LINK_PAUSE=manual|quiet_time` (the Watch page starts with that link-paused banner; the smoke walks
 Disconnect → Connect either way) and `MOCK_FW_CHECK_MS=<ms>` (`CheckFirmware`/`CheckFirmwareForce` answer
 that late without blocking the mock's other calls, like the daemon fetching an uncached GitHub release
-list; the mock prints each check as `mock: CheckFirmware #n`, so a smoke log shows how often the GUI asked).
+list; the mock prints each check as `mock: CheckFirmware #n`, so a smoke log shows how often the GUI asked),
+`MOCK_FW=<tag>` (the one firmware knob: what the watch runs, default `v4.47.3`; it decides the watch prefs'
+`needsfw` flags and "Needs PebbleOS" notes and the options left out, e.g. no m/s or knots in `unitsWind` below
+`v4.42.0`) and `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`).
 
 ## Hard rules
 - **The interface has eleven signals (`WatchesChanged`/`FirmwareProgress`/`LockerChanged`/

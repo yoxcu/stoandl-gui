@@ -183,7 +183,21 @@ WATCH_PREF_SECTIONS = list(dict.fromkeys(section for section, _, _ in WATCH_PREF
 
 # WatchPrefsControl.allowed() for a quicklaunch pref: the firmware system actions (QuickLaunchActions,
 # in the official app's order) between "off" and the app placeholder.
-QL_ALLOWED = "off|Quiet Time|Backlight|Motion Backlight|Airplane Mode|Timeline Past|Timeline Future|Clear Notifications|<app name or uuid>"
+QL_ALLOWED = "off|Quiet Time|Backlight|Motion Backlight|Airplane Mode|Toggle Touch|Timeline Past|Timeline Future|Clear Notifications|<app name or uuid>"
+
+# The firmware the watch runs, for everything that depends on it (one knob): MOCK_FW=v4.41.2 etc.
+def _fw_tuple(tag):
+    parts = [int(x) for x in re.findall(r"\d+", tag.split("-", 1)[0])[:3]]
+    return tuple(parts + [0] * (3 - len(parts)))
+
+MOCK_FW = os.environ.get("MOCK_FW", "v4.47.3")
+MOCK_FW_T = _fw_tuple(MOCK_FW)
+# libpebble3's FW_AFTER_4_47: the prefs of PebbleOS main 6f2f323b2 (touch, theme, speaker, dark mode, …).
+FW_AFTER_4_47 = "4.48"
+# The vibe scores of v4.38.0 (VIBE_DEFs 15-20) and the wind units of v4.42.0: the fork's optionMinFirmware.
+VIBES_4_38 = ["Double Pulse Medium", "Pebble Morse", "Heartbeat", "Double Tap", "Wave", "Imperial"]
+VIBE_OPTION_FW = {v: "4.38" for v in VIBES_4_38}
+VIBES_NOTIF = "Disabled|Standard - Low|Standard - High|Pulse|Nudge Nudge|Jackhammer|Mario|" + "|".join(VIBES_4_38)
 
 class MockStoandl(dbus.service.Object):
     def __init__(self, bus, path):
@@ -324,7 +338,8 @@ class MockStoandl(dbus.service.Object):
         # real daemon joins option/range lists with '|', NOT ','); enum current/allowed use DISPLAY
         # names; number current/default carry the unit ("3000 ms"); quicklaunch current is an app name
         # / "off" / a raw uuid; color is "0xRRGGBB"; schedule is a 24 h "HH:MM-HH:MM" window (allowed is
-        # that literal); flags carries "debug" for advanced/debug-only prefs. The ids match libpebble3's
+        # that literal); flags carries "debug" for advanced/debug-only prefs (ListWatchPrefs adds "needsfw"
+        # from `minFw` against MOCK_FW). The ids match libpebble3's
         # WatchPref ids so the GUI's category grouping (keyed on id) applies. The daemon lists prefs in
         # libpebble3's enumeratePrefs() order (bools first, the schedules LAST), not by section — the
         # schedules are at the end here too, so the GUIs' "hours follow their Enabled switch" ordering
@@ -384,6 +399,26 @@ class MockStoandl(dbus.service.Object):
             {"id": "displayOrientationLeftHanded", "type": "bool", "current": "false", "default": "false",
              "allowed": "true|false", "flags": "", "name": "Left-handed Mode",
              "description": "Button functions are reversed"},
+            # `minFw`: libpebble3's minFirmware; ListWatchPrefs adds the "Needs PebbleOS" note and, below
+            # MOCK_FW, the `needsfw` flag (the daemon's tooOldFor).
+            {"id": "touchEnabled", "type": "bool", "current": "true", "default": "true",
+             "allowed": "true|false", "flags": "", "name": "Touch",
+             "description": "Enable the touchscreen", "minFw": FW_AFTER_4_47},
+            {"id": "touchNavMenuEnabled", "type": "bool", "current": "true", "default": "true",
+             "allowed": "true|false", "flags": "", "name": "Touch Navigation",
+             "description": "Navigate system menus by touch", "minFw": FW_AFTER_4_47},
+            {"id": "legacyAppRenderMode", "type": "enum", "current": "Scaled (Nearest)", "default": "Scaled (Nearest)",
+             "allowed": "Centered|Scaled (Nearest)|Scaled (Bilinear)", "flags": "", "name": "Legacy App Display",
+             "description": "", "minFw": FW_AFTER_4_47},
+            # --- Theme ---
+            {"id": "darkMode", "type": "enum", "current": "Off", "default": "Off",
+             "allowed": "Off|On|Schedule", "flags": "", "name": "Dark Mode",
+             "description": "", "minFw": FW_AFTER_4_47},
+            # ColorWatchPref lists as an enum (a pick from the watch's few accent colours).
+            {"id": "themeHighlightColor", "type": "enum", "current": "Vivid Cerulean", "default": "Vivid Cerulean",
+             "allowed": "Sunset Orange|Chrome Yellow|Yellow|Green|Cyan|Vivid Cerulean|Baby Blue Eyes|"
+                        "Lavender Indigo|Shocking Pink (Crayola)|Brilliant Rose",
+             "flags": "", "name": "Accent Color", "description": "", "minFw": FW_AFTER_4_47},
             # --- Notifications ---
             {"id": "mask", "type": "enum", "current": "All On", "default": "All On",
              "allowed": "All On|Phone Calls|All Off", "flags": "", "name": "Notification Filter",
@@ -394,6 +429,24 @@ class MockStoandl(dbus.service.Object):
             {"id": "timelineQuickViewEnabled", "type": "bool", "current": "true", "default": "true",
              "allowed": "true|false", "flags": "", "name": "Timeline Quick View",
              "description": "Show upcoming events below the watchface"},
+            {"id": "notifRespectPhoneSilence", "type": "bool", "current": "false", "default": "false",
+             "allowed": "true|false", "flags": "", "name": "Respect Phone Do Not Disturb",
+             "description": "Notifications silenced by the phone's Do Not Disturb / Focus are delivered quietly "
+                            "(no popup, vibration or backlight)", "minFw": "4.44"},
+            {"id": "notifDismissalSync", "type": "bool", "current": "false", "default": "false",
+             "allowed": "true|false", "flags": "", "name": "Sync Notification Dismissals",
+             "description": "Notifications dismissed or acted on are removed from the watch's notification history "
+                            "completely (otherwise they are just removed if visible in the notification popup)",
+             "minFw": "4.46"},
+            {"id": "timelineQuickViewWatchfaceFit", "type": "enum", "current": "Overlay", "default": "Overlay",
+             "allowed": "Overlay|Shift Up|Squish Up", "flags": "", "name": "Timeline Quick View - Unsupported Faces",
+             "description": "How the Quick View peek is drawn on watchfaces that don't support it (supported watch models only)"},
+            {"id": "notifGroupingRange", "type": "enum", "current": "Never", "default": "Never",
+             "allowed": "Never|1 Day|1 Week|All", "flags": "", "name": "Group by Sender",
+             "description": "Group notifications from the same sender received within this time", "minFw": FW_AFTER_4_47},
+            {"id": "notifStatusBarStyle", "type": "enum", "current": "Default", "default": "Default",
+             "allowed": "Default|Bold|Big & Bold", "flags": "", "name": "Notification Status Bar",
+             "description": "", "minFw": FW_AFTER_4_47},
             # --- Quiet Time ---
             {"id": "dndManuallyEnabled", "type": "bool", "current": "false", "default": "false",
              "allowed": "true|false", "flags": "", "name": "Quiet Time - Manual",
@@ -404,6 +457,12 @@ class MockStoandl(dbus.service.Object):
             {"id": "dndWeekendScheduleEnabled", "type": "bool", "current": "false", "default": "false",
              "allowed": "true|false", "flags": "", "name": "Quiet Time - Weekend Schedule",
              "description": "Automatically enable Quiet Time during the scheduled hours, Saturday and Sunday"},
+            {"id": "dndTouchBacklight", "type": "bool", "current": "true", "default": "true",
+             "allowed": "true|false", "flags": "", "name": "Quiet Time - Touch Backlight",
+             "description": "Enable touch backlight during Quiet Time"},
+            {"id": "dndMuteSpeaker", "type": "bool", "current": "false", "default": "false",
+             "allowed": "true|false", "flags": "", "name": "Quiet Time - Mute Speaker",
+             "description": "Mute the speaker during Quiet Time", "minFw": FW_AFTER_4_47},
             {"id": "dndShowNotifications", "type": "enum", "current": "Show", "default": "Show",
              "allowed": "Hide|Show", "flags": "", "name": "Quiet Time - Show Notifications",
              "description": ""},
@@ -411,9 +470,23 @@ class MockStoandl(dbus.service.Object):
             {"id": "vibeIntensity", "type": "enum", "current": "High", "default": "High",
              "allowed": "Low|Medium|High", "flags": "", "name": "System Vibration Intensity",
              "description": ""},
-            {"id": "vibeScoreNotifications", "type": "enum", "current": "Nudge Nudge", "default": "Nudge Nudge",
-             "allowed": "Disabled|Standard - Low|Standard - High|Pulse|Nudge Nudge|Jackhammer|Mario",
+            # `optionFw`: an option's own release (the fork's optionMinFirmware), left out of `allowed` below it.
+            # MOCK_PREF_UNKNOWN=1: the watch holds a vibe code libpebble3 has no option for.
+            {"id": "vibeScoreNotifications", "type": "enum",
+             "current": "Unknown (21)" if os.environ.get("MOCK_PREF_UNKNOWN") == "1" else "Nudge Nudge",
+             "default": "Nudge Nudge", "allowed": VIBES_NOTIF, "optionFw": VIBE_OPTION_FW,
              "flags": "", "name": "Vibration - Notifications", "description": ""},
+            {"id": "vibeScoreHourly", "type": "enum", "current": "Disabled", "default": "Disabled",
+             "allowed": VIBES_NOTIF, "optionFw": VIBE_OPTION_FW, "flags": "", "name": "Vibration - Hourly Notice",
+             "description": "", "minFw": FW_AFTER_4_47},
+            {"id": "vibeScoreOnDisconnect", "type": "enum", "current": "Disabled", "default": "Disabled",
+             "allowed": VIBES_NOTIF, "optionFw": VIBE_OPTION_FW, "flags": "", "name": "Vibration - On Disconnect",
+             "description": "", "minFw": FW_AFTER_4_47},
+            # --- Speaker ---
+            {"id": "speakerMuted", "type": "bool", "current": "false", "default": "false",
+             "allowed": "true|false", "flags": "", "name": "Mute Speaker", "description": "", "minFw": FW_AFTER_4_47},
+            {"id": "speakerVolume", "type": "number", "current": "100 %", "default": "100 %",
+             "allowed": "0..100 %", "flags": "", "name": "Speaker Volume", "description": "", "minFw": FW_AFTER_4_47},
             # --- Music ---
             {"id": "musicShowVolumeControls", "type": "bool", "current": "true", "default": "true",
              "allowed": "true|false", "flags": "", "name": "Show Volume Controls",
@@ -433,10 +506,17 @@ class MockStoandl(dbus.service.Object):
              "allowed": "Custom (Language Pack)|English",
              "flags": "", "name": "Language",
              "description": "Built-in firmware language. Choose Custom to use an uploaded language pack."},
-            # --- no section of its own (lands in "Other") ---
             {"id": "unitsWind", "type": "enum", "current": "Automatic", "default": "Automatic",
-             "allowed": "Automatic|km/h|mph", "flags": "", "name": "Wind Speed",
-             "description": "Automatic follows the Imperial Units setting."},
+             "allowed": "Automatic|km/h|mph|m/s|knots", "optionFw": {"m/s": "4.42", "knots": "4.42"},
+             "flags": "", "name": "Wind Speed",
+             "description": "Automatic follows the Imperial Units setting.", "minFw": "4.37"},
+            {"id": "unitsTemperature", "type": "enum", "current": "Automatic", "default": "Automatic",
+             "allowed": "Automatic|°C|°F", "flags": "", "name": "Temperature",
+             "description": "Automatic follows the Imperial Units setting.", "minFw": "4.45"},
+            # --- Health ---
+            {"id": "activityInsightsStyle", "type": "enum", "current": "Standard", "default": "Standard",
+             "allowed": "Standard|Playful", "flags": "", "name": "Insights Style",
+             "description": "Wording of sleep insights for nights outside 7 to 9 hours", "minFw": FW_AFTER_4_47},
             # --- Quiet Time hours (schedule), last like the daemon's enumeratePrefs() order ---
             {"id": "dndWeekdaySchedule", "type": "schedule", "current": "00:00-06:00",
              "default": "00:00-06:00", "allowed": "HH:MM-HH:MM", "flags": "",
@@ -444,6 +524,10 @@ class MockStoandl(dbus.service.Object):
             {"id": "dndWeekendSchedule", "type": "schedule", "current": "00:00-06:00",
              "default": "00:00-06:00", "allowed": "HH:MM-HH:MM", "flags": "",
              "name": "Quiet Time - Weekend Hours", "description": ""},
+            # Listed after themeHighlightColor; the GUI moves it under darkMode, the row its requires names.
+            {"id": "darkModeSchedule", "type": "schedule", "current": "19:00-07:00",
+             "default": "19:00-07:00", "allowed": "HH:MM-HH:MM", "flags": "",
+             "name": "Dark Mode - Schedule", "description": "", "minFw": FW_AFTER_4_47},
         ]
         # System screen: firmware + language op state, language catalog.
         self.fw = None    # None when idle, else the walk (see _fw_steps / _start_fw_push)
@@ -1429,12 +1513,34 @@ class MockStoandl(dbus.service.Object):
     def _watch_pref_text(self, p):
         return WATCH_PREF_TEXT.get(p["id"], ("Other", "", ""))
 
+    @staticmethod
+    def _too_old(minfw):
+        """The daemon's tooOldFor() against MOCK_FW: the note, or None when the watch takes it."""
+        if not minfw or MOCK_FW_T >= _fw_tuple(minfw):
+            return None
+        return f"needs PebbleOS {minfw} or later, the watch runs {MOCK_FW}"
+
+    def _offered(self, p):
+        """WatchPrefsControl.allowed(): an option newer than MOCK_FW is left out."""
+        opts = p["allowed"].split("|")
+        fw = p.get("optionFw", {})
+        return "|".join(o for o in opts if not self._too_old(fw.get(o)))
+
+    def _described(self, p):
+        """WatchPrefsControl.describe(): the description, then the firmware it needs."""
+        d = p["description"]
+        if not p.get("minFw"):
+            return d
+        note = f"Needs PebbleOS {p['minFw']} or later."
+        return note if not d else (d if d.rstrip()[-1] in ".!?" else d.rstrip() + ".") + " " + note
+
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def ListWatchPrefs(self):
-        # 11 columns; grouped by section in display order, like the daemon.
+        # 11 columns; grouped by section in display order, like the daemon. flags: debug, needsfw.
         rows = sorted(self.prefs, key=lambda p: WATCH_PREF_SECTIONS.index(self._watch_pref_text(p)[0]))
-        return [rec(p["id"], p["type"], p["current"], p["default"], p["allowed"],
-                    p["flags"], p["name"], p["description"], *self._watch_pref_text(p)) for p in rows]
+        return [rec(p["id"], p["type"], p["current"], p["default"], self._offered(p),
+                    ",".join(f for f in (p["flags"], "needsfw" if self._too_old(p.get("minFw")) else "") if f),
+                    p["name"], self._described(p), *self._watch_pref_text(p)) for p in rows]
 
     @dbus.service.method(IFACE, in_signature="", out_signature="s")
     def ResetWatchPrefs(self):
@@ -1496,8 +1602,12 @@ class MockStoandl(dbus.service.Object):
                 return f"error:{pref_id} must be {lo}..{hi}{suffix} (got {n})"
             cur = f"{n}{suffix}"
         elif p["type"] == "enum":
+            # Every option, those newer than the watch included (parseEnum takes them), and the code of
+            # an unknown value the watch holds now.
             opts = p["allowed"].split("|")
             cur = next((o for o in opts if o.lower() == t.lower()), None)
+            if cur is None and p["current"] == f"Unknown ({t})":
+                cur = p["current"]
             if cur is None:
                 return f"error:'{raw}' is not valid for {pref_id}; allowed: {', '.join(opts)}"
         elif p["type"] == "color":
@@ -1519,7 +1629,10 @@ class MockStoandl(dbus.service.Object):
         else:
             cur = t
         p["current"] = cur
-        return f"ok:Set {pref_id} = {cur} (syncs to the watch on next connect)"
+        option_fw = p.get("optionFw", {}).get(cur)
+        late = self._too_old(p.get("minFw")) or (self._too_old(option_fw) and f"{cur} {self._too_old(option_fw)}")
+        sync = f"{late}; it syncs once the watch is updated" if late else "syncs to the watch on next connect"
+        return f"ok:Set {pref_id} = {cur} ({sync})"
 
     # --- Notifications -----------------------------------------------------
     def _resolve_notif(self, query):

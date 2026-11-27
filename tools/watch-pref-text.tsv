@@ -70,7 +70,7 @@ unitsWind	Time, units & language
 unitsTemperature	Time, units & language		
 language	Time, units & language	Install packs under Firmware & language or on the Watch tab.	
 activityInsightsStyle	Health		
-stationaryMode	Motion & menus		
+stationaryMode	Motion & menus	Before PebbleOS 4.43, turning this off from stoandl doesn't reach the watch until it is toggled on the watch, the charger is plugged or the watch restarts.	
 menuScrollWrapAround	Motion & menus		
 menuScrollVibeBehavior	Motion & menus		
 motionSensitivity	Advanced	Diagnostic setting.	

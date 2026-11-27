@@ -1609,6 +1609,8 @@ QVariant watchPrefRows(const QVariantList &records)
                                                                 : allowedRaw.split(QLatin1Char('|'));
         m[QStringLiteral("flags")]       = flags;
         m[QStringLiteral("debug")]       = flags.contains(QStringLiteral("debug"));
+        // The watch's firmware is too old for the pref: shown read-only in "Needs newer watch firmware".
+        m[QStringLiteral("needsFw")]     = flags.contains(QStringLiteral("needsfw"));
         m[QStringLiteral("name")]        = f.value(6);
         m[QStringLiteral("description")] = f.value(7);
         m[QStringLiteral("section")]     = f.value(8).isEmpty() ? QStringLiteral("Other") : f.value(8);

@@ -12,8 +12,10 @@ import "StableRows.js" as StableRows
 // delegate per type — crucially, quicklaunch is an APP PICKER (not a slider setting a uuid), enum/color
 // open the page's one OptionPicker and schedule (Quiet Time hours) a validated HH:MM-HH:MM field — under
 // the daemon's sections, in the order it lists them. Its "Advanced" section (diagnostic prefs) starts
-// collapsed. A pref that only matters while another has some value (`requires`) is locked until then
-// (its help still opens) and says so; its (?) holds the daemon's help and the default.
+// collapsed, and so does a last group, "Needs newer watch firmware": the prefs the daemon flags `needsfw`
+// (the watch's firmware is too old for them), read-only there. A pref that only matters while another has
+// some value (`requires`) is locked until then (its help still opens) and says so; its (?) holds the
+// daemon's help and the default.
 Kirigami.ScrollablePage {
     id: page
     objectName: "watchSettings"
@@ -24,14 +26,14 @@ Kirigami.ScrollablePage {
 
     // The page holds the daemon's list and two things derived from it, each reassigned only when it
     // really changed (same scheme as SchemaSections):
-    //  - prefShape: [{title, advanced, rows:[{id,type}]}], the sections. It is the ONLY thing the
+    //  - prefShape: [{title, advanced, needsFw, rows:[{id,type}]}], the sections. It is the ONLY thing the
     //    Repeaters see, so rows are created once: opening builds each row once, a pref change builds nothing.
     //  - prefMap: id → the pref plus its precomputed display data (quick-launch options, colour
     //    presets/swatch, the picker's checked index, the row's description, help and whether its
     //    `requires` holds). Entries keep their identity while unchanged (StableRows.reuse), so a re-read
     //    only re-evaluates the rows whose pref moved.
-    // [{id,type,current,currentBool,currentInt,default,allowed[],flags[],debug,name,description,section,help,
-    //   requires[],(min,max,unit,scale)}]
+    // [{id,type,current,currentBool,currentInt,default,allowed[],flags[],debug,needsFw,name,description,section,
+    //   help,requires[],(min,max,unit,scale)}]
     property var watchPrefs: []
     property var prefShape: []
     property var prefMap: ({})
@@ -41,8 +43,10 @@ Kirigami.ScrollablePage {
     // its synchronous re-read, with prefs read before the set: it then keeps watchPrefs.
     property int editSeq: 0
     property bool advancedOpen: false
+    property bool needsFwOpen: false
     readonly property int advancedCount: page.prefShape.reduce(function (n, g) { return n + (g.advanced ? g.rows.length : 0); }, 0)
-    readonly property bool hasNormal: page.prefShape.some(function (g) { return !g.advanced; })
+    readonly property int needsFwCount: page.prefShape.reduce(function (n, g) { return n + (g.needsFw ? g.rows.length : 0); }, 0)
+    readonly property bool hasNormal: page.prefShape.some(function (g) { return !g.advanced && !g.needsFw; })
 
     function toast(msg) { applicationWindow().showPassiveNotification(msg); }
 
@@ -70,10 +74,13 @@ Kirigami.ScrollablePage {
         var map = {};
         var buckets = {};
         var order = [];
+        var newerFw = [];
         for (var i = 0; i < prefs.length; ++i) {
             var p = Object.assign({}, prefs[i]);
-            p.enabled = page.requiresMet(p.requires);
-            p.subtitle = p.enabled ? p.description
+            // A pref the watch's firmware is too old for is read-only; its description names the release.
+            var held = p.needsFw !== true && !page.requiresMet(p.requires);
+            p.enabled = p.needsFw !== true && !held;
+            p.subtitle = !held ? p.description
                        : (p.description !== "" ? p.description + " · " : "") + page.usedWhen(p.requires);
             p.helpText = page.helpText(p);
             var o;
@@ -90,19 +97,26 @@ Kirigami.ScrollablePage {
                 p.colorCss = page.colorHexCss(p.current);
             }
             map[p.id] = p;
+            if (p.needsFw === true) { newerFw.push({ id: p.id, type: p.type }); continue; }
             // The daemon's sections, in the order it lists them; "Advanced" (diagnostic prefs) last.
             if (!buckets[p.section]) { buckets[p.section] = []; order.push(p.section); }
             buckets[p.section].push({ id: p.id, type: p.type });
         }
-        var sections = order.map(function (t) { return { title: t, advanced: t === "Advanced", rows: page.pairSchedules(buckets[t]) }; });
+        var sections = order.map(function (t) {
+            return { title: t, advanced: t === "Advanced", needsFw: false, rows: page.pairSchedules(buckets[t], map) };
+        });
         var shape = sections.filter(function (g) { return !g.advanced; })
                             .concat(sections.filter(function (g) { return g.advanced; }));
+        if (newerFw.length > 0)
+            shape.push({ title: "Needs newer watch firmware", advanced: false, needsFw: true, rows: page.pairSchedules(newerFw, map) });
         var nm = StableRows.reuse(page.prefMap, map);
         if (nm !== page.prefMap) page.prefMap = nm;
         if (!StableRows.same(page.prefShape, shape)) {
-            if (page.focusId !== "" && shape.some(function (g) {
-                    return g.advanced && g.rows.some(function (r) { return r.id === page.focusId; }); }))
+            var focused = function (g) { return g.rows.some(function (r) { return r.id === page.focusId; }); };
+            if (page.focusId !== "" && shape.some(function (g) { return g.advanced && focused(g); }))
                 page.advancedOpen = true;
+            if (page.focusId !== "" && shape.some(function (g) { return g.needsFw && focused(g); }))
+                page.needsFwOpen = true;
             page.prefShape = shape;
         }
     }
@@ -154,6 +168,26 @@ Kirigami.ScrollablePage {
                     + " · disabled " + gated.length + (gated.length ? " (" + gated[0] + ": " + page.prefMap[gated[0]].subtitle + ")" : "")
                     + (nwt ? " · notifWindowTimeout " + nwt.currentInt + " " + nwt.unit + " ×" + nwt.scale : "")
                     + (mask ? " · help mask: " + mask.helpText : ""));
+        // The rows the watch's firmware is too old for, collapsed at the end, and the dark-mode schedule
+        // under the row its `requires` names.
+        var fwGroup = page.prefShape.filter(function (g) { return g.needsFw; })[0];
+        var dark = page.prefShape.map(function (g) { return g.rows.map(function (r) { return r.id; }); })
+                                 .filter(function (ids) { return ids.indexOf("darkMode") >= 0; })[0];
+        console.log("stoandl-smoke: needs newer firmware " + (fwGroup ? fwGroup.rows.length + " rows (open=" + page.needsFwOpen + ")" : "none")
+                    + (dark ? " · after darkMode: " + dark[dark.indexOf("darkMode") + 1] : ""));
+        // An enum the watch holds a code of that the daemon has no option for: no option checked.
+        var unknown = Object.keys(page.prefMap).filter(function (id) {
+            return page.prefMap[id].type === "enum" && page.prefMap[id].optionIndex === -1; })[0];
+        if (unknown) {
+            var uRow = StableRows.findRow(page, "id", unknown);
+            if (uRow && uRow.item && uRow.item.locked !== true) {
+                uRow.item.clicked();
+                var up = pickerLoader.item;
+                console.log("stoandl-smoke: unknown enum " + unknown + " '" + page.prefMap[unknown].current + "' picker checked "
+                            + up.currentIndex + " of " + up.options.length);
+                up.close();
+            }
+        }
         // Reset to defaults, against the mock only (a real daemon would reset the user's watch).
         if (StoandlClient.daemonVersion.indexOf("mock") === 0) {
             resetConfirm.accepted();
@@ -238,24 +272,27 @@ Kirigami.ScrollablePage {
     }
 
     // --- schedule helpers ---------------------------------------------------
-    // A Quiet Time schedule's hours do nothing until its "<id>Enabled" switch is on
-    // (dndWeekdaySchedule ↔ dndWeekdayScheduleEnabled; the daemon's `requires` says so), and the daemon
-    // lists the schedules last. So each schedule row moves right under its switch.
+    // A schedule's hours do nothing until the row its `requires` names allows them (dndWeekdaySchedule
+    // under dndWeekdayScheduleEnabled, darkModeSchedule under darkMode = Schedule), and the daemon lists
+    // the schedules last. So each schedule row moves right under that row.
     function prefById(id) {
         for (var i = 0; i < page.watchPrefs.length; ++i)
             if (page.watchPrefs[i].id === id)
                 return page.watchPrefs[i];
         return null;
     }
-    // Takes the shape rows ({id, type}); the schedule ids match their switch's id + "Enabled".
-    function pairSchedules(rows) {
+    // Takes the shape rows ({id, type}) and the prefs by id; without a `requires` (an older daemon) a
+    // schedule goes under its id + "Enabled".
+    function pairSchedules(rows, prefs) {
         var out = rows.filter(function (p) { return p.type !== "schedule"; });
         var loose = [];
         rows.forEach(function (p) {
             if (p.type !== "schedule")
                 return;
+            var reqs = (prefs[p.id] && prefs[p.id].requires) || [];
+            var under = reqs.length > 0 ? reqs[0].key : p.id + "Enabled";
             for (var i = 0; i < out.length; ++i) {
-                if (out[i].id === p.id + "Enabled") { out.splice(i + 1, 0, p); return; }
+                if (out[i].id === under) { out.splice(i + 1, 0, p); return; }
             }
             loose.push(p);
         });
@@ -312,7 +349,8 @@ Kirigami.ScrollablePage {
                 id: sectionItem
                 required property var modelData
                 required property int index
-                readonly property bool shown: !modelData.advanced || page.advancedOpen
+                readonly property bool shown: modelData.advanced ? page.advancedOpen
+                                            : modelData.needsFw ? page.needsFwOpen : true
                 Layout.fillWidth: true
                 spacing: 0
 
@@ -325,6 +363,19 @@ Kirigami.ScrollablePage {
                         icon.name: "configure-symbolic"
                         trailingLogo.direction: page.advancedOpen ? Qt.UpArrow : Qt.DownArrow
                         onClicked: page.advancedOpen = !page.advancedOpen
+                    }
+                }
+
+                FormCard.FormCard {
+                    visible: sectionItem.modelData.needsFw === true
+                    Layout.topMargin: sectionItem.index > 0 ? Kirigami.Units.largeSpacing : 0
+                    FormCard.FormButtonDelegate {
+                        text: page.needsFwOpen ? "Hide settings for newer firmware"
+                                               : "Needs newer watch firmware (" + page.needsFwCount + ")"
+                        description: page.needsFwOpen ? "" : "Update the watch to change these."
+                        icon.name: "system-software-update-symbolic"
+                        trailingLogo.direction: page.needsFwOpen ? Qt.UpArrow : Qt.DownArrow
+                        onClicked: page.needsFwOpen = !page.needsFwOpen
                     }
                 }
 
