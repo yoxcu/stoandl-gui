@@ -214,12 +214,16 @@ WATCH_PREF_TEXT_TSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "
 with open(WATCH_PREF_TEXT_TSV, encoding="utf-8") as _f:
     WATCH_PREF_TEXT = {r[0]: tuple(r[1:4]) for r in (line.rstrip("\n").split("\t") for line in _f if line.strip())}
 WATCH_PREF_SECTIONS = list(dict.fromkeys(section for section, _, _ in WATCH_PREF_TEXT.values())) + ["Other"]
+WATCH_PREF_ORDER = {pref_id: i for i, pref_id in enumerate(WATCH_PREF_TEXT)}
 
 # WatchPrefsControl.allowed() for a quicklaunch pref: the firmware system actions (QuickLaunchActions,
 # in the official app's order) between "off" and the app placeholder.
 QL_ALLOWED = "off|Quiet Time|Backlight|Motion Backlight|Airplane Mode|Toggle Touch|Timeline Past|Timeline Future|Clear Notifications|<app name or uuid>"
 
-# The firmware the watch runs, for everything that depends on it (one knob): MOCK_FW=v4.41.2 etc.
+# The firmware the connected watch runs for the daemon's firmware gates (one knob): MOCK_FW=v4.41.2 etc. decides
+# the watch prefs, the Health profile (SpO2, the 5-minute interval) and the language-pack slots. The fixtures of
+# other flows keep their own versions: ListWatches and the firmware update walk 4.4.2 -> 4.4.3, the heartbeat record
+# is a v4.47.3 one (its layout is that release's).
 def _fw_tuple(tag):
     parts = [int(x) for x in re.findall(r"\d+", tag.split("-", 1)[0])[:3]]
     return tuple(parts + [0] * (3 - len(parts)))
@@ -1647,7 +1651,13 @@ class MockStoandl(dbus.service.Object):
 
     # --- Watch settings (ListWatchPrefs / SetWatchPref) --------------------
     def _watch_pref_text(self, p):
-        return WATCH_PREF_TEXT.get(p["id"], ("Other", "", ""))
+        """Columns 8-10. The daemon's list() drops a requires naming a pref the firmware is too old for (gateMissing):
+        that firmware ignores it."""
+        section, help_text, requires = WATCH_PREF_TEXT.get(p["id"], ("Other", "", ""))
+        gate = next((q for q in self.prefs if q["id"] == requires.split("=", 1)[0]), None) if requires else None
+        if gate is not None and self._too_old(gate.get("minFw")):
+            requires = ""
+        return section, help_text, requires
 
     @staticmethod
     def _too_old(minfw):
@@ -1678,9 +1688,11 @@ class MockStoandl(dbus.service.Object):
 
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def ListWatchPrefs(self):
-        # 11 columns; grouped by section in display order, like the daemon. flags: debug, needsfw.
+        # 11 columns; in the daemon's display order (watch-pref-text.tsv's: by section, then as WatchPrefText lists
+        # them; an id it doesn't list in "Other"). flags: debug, needsfw.
         rows = sorted((p for p in self.prefs if not self._retired(p)),
-                      key=lambda p: WATCH_PREF_SECTIONS.index(self._watch_pref_text(p)[0]))
+                      key=lambda p: (WATCH_PREF_SECTIONS.index(self._watch_pref_text(p)[0]),
+                                     WATCH_PREF_ORDER.get(p["id"], len(WATCH_PREF_ORDER))))
         return [rec(p["id"], p["type"], p["current"], p["default"], self._offered(p),
                     ",".join(f for f in (p["flags"], "needsfw" if self._too_old(p.get("minFw")) else "") if f),
                     p["name"], self._described(p), *self._watch_pref_text(p)) for p in rows]
@@ -2346,15 +2358,14 @@ class MockStoandl(dbus.service.Object):
         return "needs PebbleOS 4.42" if MOCK_FW_T < _fw_tuple("v4.42.0") else ""
 
     def _interval_refusal(self, value):
-        # The daemon's intervalRefusal(): switching to 5min needs a connected watch on 4.39.0+.
+        # The daemon's intervalRefusal(): switching to 5min needs a connected watch on 4.39.0+ (MOCK_FW, as _spo2_gate).
         if value != "5min" or self.health_profile["hrm_interval"] == "5min":
             return None
         name = self._connected_name()
         if name is None:
             return "Connect the watch first: 5min needs firmware 4.39.0 or newer"
-        fw = self.watches[name]["firmware"]
-        if tuple(int(p) for p in fw.lstrip("v").split("-")[0].split(".")[:3]) < (4, 39, 0):
-            return f"{name} runs firmware {fw}; the 5-minute interval needs 4.39.0 or newer"
+        if MOCK_FW_T < (4, 39, 0):
+            return f"{name} runs firmware {MOCK_FW}; the 5-minute interval needs 4.39.0 or newer"
         return None
 
     def _derive_hr(self):

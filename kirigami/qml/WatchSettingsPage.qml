@@ -118,12 +118,12 @@ Kirigami.ScrollablePage {
             rows.splice(rows.findIndex(function (r) { return r.id === night.id; }) + 1, 0, { id: auto.id, type: auto.type });
         }
         var sections = order.map(function (t) {
-            return { title: t, advanced: t === "Advanced", needsFw: false, rows: page.collapseSlots(page.pairSchedules(buckets[t], map), map) };
+            return { title: t, advanced: t === "Advanced", needsFw: false, rows: page.collapseSlots(buckets[t], map) };
         });
         var shape = sections.filter(function (g) { return !g.advanced; })
                             .concat(sections.filter(function (g) { return g.advanced; }));
         if (newerFw.length > 0)
-            shape.push({ title: "Needs newer watch firmware", advanced: false, needsFw: true, rows: page.collapseSlots(page.pairSchedules(newerFw, map), map) });
+            shape.push({ title: "Needs newer watch firmware", advanced: false, needsFw: true, rows: page.collapseSlots(newerFw, map) });
         var nm = StableRows.reuse(page.prefMap, map);
         if (nm !== page.prefMap) page.prefMap = nm;
         if (!StableRows.same(page.prefShape, shape)) {
@@ -213,7 +213,7 @@ Kirigami.ScrollablePage {
                     + (nwt ? " · notifWindowTimeout " + nwt.currentInt + " " + nwt.unit + " ×" + nwt.scale : "")
                     + (mask ? " · help mask: " + mask.helpText : ""));
         // The rows the watch's firmware is too old for, collapsed at the end, and the dark-mode schedule
-        // under the row its `requires` names.
+        // right under Dark Mode, in the daemon's order (its `requires` is blank on such a watch).
         var fwGroup = page.prefShape.filter(function (g) { return g.needsFw; })[0];
         var dark = page.prefShape.map(function (g) { return g.rows.map(function (r) { return r.id; }); })
                                  .filter(function (ids) { return ids.indexOf("darkMode") >= 0; })[0];
@@ -377,33 +377,12 @@ Kirigami.ScrollablePage {
     }
 
     // --- schedule helpers ---------------------------------------------------
-    // A schedule's hours do nothing until the row its `requires` names allows them (dndWeekdaySchedule
-    // under dndWeekdayScheduleEnabled, darkModeSchedule under darkMode = Schedule), and the daemon lists
-    // the schedules last. So each schedule row moves right under that row.
     function prefById(id) {
         for (var i = 0; i < page.watchPrefs.length; ++i)
             if (page.watchPrefs[i].id === id)
                 return page.watchPrefs[i];
         return null;
     }
-    // Takes the shape rows ({id, type}) and the prefs by id; without a `requires` (an older daemon) a
-    // schedule goes under its id + "Enabled".
-    function pairSchedules(rows, prefs) {
-        var out = rows.filter(function (p) { return p.type !== "schedule"; });
-        var loose = [];
-        rows.forEach(function (p) {
-            if (p.type !== "schedule")
-                return;
-            var reqs = (prefs[p.id] && prefs[p.id].requires) || [];
-            var under = reqs.length > 0 ? reqs[0].key : p.id + "Enabled";
-            for (var i = 0; i < out.length; ++i) {
-                if (out[i].id === under) { out.splice(i + 1, 0, p); return; }
-            }
-            loose.push(p);
-        });
-        return out.concat(loose);
-    }
-
     // --- Quiet Time schedule slots (quietslot) ---------------------------------
     // The daemon's text, "[off ]<every day|weekdays|weekends|Mon,Wed> HH:MM-HH:MM" or "none", as a row's
     // value: "Weekdays 22:00–07:00", "Mon, Wed 22:00–07:00" (whether it is on is the row's switch).

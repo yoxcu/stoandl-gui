@@ -242,9 +242,9 @@ calls `i18ndc()` and we deliberately link no KF6 C++ / `KLocalizedContext`), sch
 weekday/weekend hours, a 24 h `HH:MM-HH:MM` window; an end before the start runs overnight)→`FormTextRow`
 checked as typed by `StoandlClient.normalizeSchedule()` (libpebble3's parse rules, so a bad value is
 flagged before the daemon refuses it) and sent zero-padded on Enter/focus-out only. The hours do nothing
-until the row their `requires` names allows them (`dndWeekdaySchedule` under `dndWeekdayScheduleEnabled`,
-`darkModeSchedule` under `darkMode` = Schedule; without a `requires`, the `<id>Enabled` bool), and the daemon
-lists schedules last, so each schedule row is moved under that row. quietslot (the five Quiet Time schedules
+until the row their `requires` names allows them (`dndWeekdaySchedule` until `dndWeekdayScheduleEnabled`,
+`darkModeSchedule` until `darkMode` = Schedule); the daemon lists each right after that row, also where it
+drops the `requires` (firmware without the switch, or none known), so the page keeps its order. quietslot (the five Quiet Time schedules
 of PebbleOS 4.42, `qtSchedule0`–`4`; on that firmware the daemon lists them instead of the four weekday/weekend
 rows)→a `FormOptionRow` with the summary as value (*Weekdays 22:00–07:00*, from the daemon's `[off ]<days>
 HH:MM-HH:MM`) and a `QQC2.Switch` in its trailing slot (on/off = the `off ` prefix); a click opens
@@ -386,11 +386,13 @@ comes back on its normal firmware and the daemon reports the dropped downgrade a
 Disconnect → Connect either way) and `MOCK_FW_CHECK_MS=<ms>` (`CheckFirmware`/`CheckFirmwareForce` answer
 that late without blocking the mock's other calls, like the daemon fetching an uncached GitHub release
 list; the mock prints each check as `mock: CheckFirmware #n`, so a smoke log shows how often the GUI asked),
-`MOCK_FW=<tag>` (the one firmware knob: what the watch runs, default `v4.47.3`; it decides the watch prefs'
-`needsfw` flags and "Needs PebbleOS" notes and the options left out, e.g. no m/s or knots in `unitsWind` below
-`v4.42.0`, and from `v4.42.0` the five Quiet Time schedules replace the four `dndWeek*` rows, which SetWatchPref
-then refuses like the daemon; below `v4.42.0` the Health profile's SpO2 rows carry `needs PebbleOS 4.42`, so
-the page locks them), `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`) and
+`MOCK_FW=<tag>` (the one knob for the daemon's firmware gates: what the connected watch runs, default `v4.47.3`;
+it decides the watch prefs' `needsfw` flags, "Needs PebbleOS" notes, the options left out and the `requires`
+dropped like the daemon's, e.g. no m/s or knots in `unitsWind` below `v4.42.0`, and from `v4.42.0` the five
+Quiet Time schedules replace the four `dndWeek*` rows, which SetWatchPref then refuses like the daemon; below
+`v4.42.0` the Health profile's SpO2 rows carry `needs PebbleOS 4.42`, so the page locks them, and below
+`v4.39.0` it refuses the 5-minute heart-rate interval. ListWatches and the firmware update keep their 4.4.2 →
+4.4.3 walk, the heartbeat record its v4.47.3 layout), `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`) and
 `MOCK_DEV_ERROR=<msg>` (the developer connection's bind fails: StartDevConnection still answers `ok:9000`,
 DevConnectionStatus then `error:<msg>`, as on the daemon with port 9000 taken) and `MOCK_LANG=multi|single`
 (firmware that keeps several language packs or one; multi by default from `MOCK_FW` `v4.42.0`: four slots in use,
