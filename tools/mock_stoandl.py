@@ -229,6 +229,8 @@ def _fw_tuple(tag):
     return tuple(parts + [0] * (3 - len(parts)))
 
 MOCK_FW = os.environ.get("MOCK_FW", "v4.47.3")
+# WatchPrefText.MINUTE_OF_DAY: the night-backlight times weather sync can set.
+SUN_TIME_IDS = ("lightColorSunriseMinute", "lightColorSunsetMinute")
 MOCK_FW_T = _fw_tuple(MOCK_FW)
 # libpebble3's FW_AFTER_4_47: the prefs of PebbleOS main 6f2f323b2 (touch, theme, speaker, dark mode, …).
 FW_AFTER_4_47 = "4.48"
@@ -462,8 +464,8 @@ class MockStoandl(dbus.service.Object):
              "allowed": "RRGGBB|Red|Orange|Yellow|Lime|Green|Cyan|Blue|Purple|Magenta|Pink|Warm White|Cool White",
              "flags": "", "name": "Backlight Color",
              "description": "LED color used when the backlight is on (color watches only)"},
-            # The night colour of PebbleOS 4.42 and its two times (type time, HH:MM). With weather.enabled and
-            # weather.backlight_sun_times on (their schema defaults) the GUI locks the times: stoandl sets them.
+            # The night colour of PebbleOS 4.42 and its two times (type time, HH:MM). While weather sync sets them
+            # (_sun_times_from_weather, the daemon's WeatherSync.setsBacklightTimes) they carry `fromweather`.
             {"id": "lightColorDayNightEnabled", "type": "bool", "current": "true", "default": "false",
              "allowed": "true|false", "flags": "", "name": "Change Backlight Color at Night",
              "description": "Use a different backlight color between sunset and sunrise (color-backlight watches only)",
@@ -1666,6 +1668,17 @@ class MockStoandl(dbus.service.Object):
             return None
         return f"needs PebbleOS {minfw} or later, the watch runs {MOCK_FW}"
 
+    def _sun_times_from_weather(self):
+        """WeatherSync.setsBacklightTimes(): weather sync runs (on, with a place, a source or GPS) with
+        weather.backlight_sun_times, the night colour is on and the watch's time zone isn't set by hand."""
+        c = self.config
+        cur = {p["id"]: p["current"] for p in self.prefs}
+        running = c.get("weather.enabled") == "true" and (
+            c.get("weather.locations", "").strip() != "" or c.get("weather.gps") == "true"
+            or c.get("weather.location_source", "None") != "None")
+        return (running and c.get("weather.backlight_sun_times") == "true"
+                and cur.get("lightColorDayNightEnabled") == "true" and cur.get("timezoneSource") != "true")
+
     @staticmethod
     def _retired(p):
         """The daemon's retiredFor() against MOCK_FW: the legacy Quiet Time keys on slot firmware."""
@@ -1689,12 +1702,14 @@ class MockStoandl(dbus.service.Object):
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def ListWatchPrefs(self):
         # 11 columns; in the daemon's display order (watch-pref-text.tsv's: by section, then as WatchPrefText lists
-        # them; an id it doesn't list in "Other"). flags: debug, needsfw.
+        # them; an id it doesn't list in "Other"). flags: debug, needsfw, fromweather.
+        sun = self._sun_times_from_weather()
         rows = sorted((p for p in self.prefs if not self._retired(p)),
                       key=lambda p: (WATCH_PREF_SECTIONS.index(self._watch_pref_text(p)[0]),
                                      WATCH_PREF_ORDER.get(p["id"], len(WATCH_PREF_ORDER))))
         return [rec(p["id"], p["type"], p["current"], p["default"], self._offered(p),
-                    ",".join(f for f in (p["flags"], "needsfw" if self._too_old(p.get("minFw")) else "") if f),
+                    ",".join(f for f in (p["flags"], "needsfw" if self._too_old(p.get("minFw")) else "",
+                                         "fromweather" if sun and p["id"] in SUN_TIME_IDS else "") if f),
                     p["name"], self._described(p), *self._watch_pref_text(p)) for p in rows]
 
     @dbus.service.method(IFACE, in_signature="", out_signature="s")

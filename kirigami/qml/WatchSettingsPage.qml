@@ -36,7 +36,7 @@ Kirigami.ScrollablePage {
     //    presets/swatch, the picker's checked index, the row's description, help and whether its
     //    `requires` holds). Entries keep their identity while unchanged (StableRows.reuse), so a re-read
     //    only re-evaluates the rows whose pref moved.
-    // [{id,type,current,currentBool,currentInt,default,allowed[],flags[],debug,needsFw,name,description,section,
+    // [{id,type,current,currentBool,currentInt,default,allowed[],flags[],debug,needsFw,fromWeather,name,description,section,
     //   help,requires[],(min,max,unit,scale)}]
     property var watchPrefs: []
     property var prefShape: []
@@ -86,6 +86,12 @@ Kirigami.ScrollablePage {
             p.enabled = p.needsFw !== true && !held;
             p.subtitle = !held ? p.description
                        : (p.description !== "" ? p.description + " · " : "") + page.usedWhen(p.requires);
+            // A night-backlight time the daemon's weather sync sets (flag fromweather: Night backlight follows
+            // the sun and weather on, a place to forecast, the night colour on, the watch's zone not set by hand).
+            if (p.fromWeather === true && p.enabled) {
+                p.enabled = false;
+                p.subtitle = "Set from the forecast's sunrise and sunset";
+            }
             p.helpText = page.helpText(p);
             var o;
             if (p.type === "quicklaunch") {
@@ -111,7 +117,7 @@ Kirigami.ScrollablePage {
             buckets[p.section].push({ id: p.id, type: p.type });
         }
         var night = map["lightColorNight"];
-        var auto = page.sunTimesRow(night, map);
+        var auto = page.sunTimesRow(night);
         if (auto !== null) {
             map[auto.id] = auto;
             var rows = night.needsFw === true ? newerFw : buckets[night.section];
@@ -172,8 +178,8 @@ Kirigami.ScrollablePage {
 
     // --- Night backlight follows the sun (weather.backlight_sun_times) ----------
     // The switch's row under the night colour (null without the night colour or the key), as prefMap holds a
-    // pref; while the switch and weather are on, the two times in [map] are locked: stoandl sets them.
-    function sunTimesRow(night, map) {
+    // pref. Whether it locks the two times is the daemon's to say (their fromweather flag, applyPrefs).
+    function sunTimesRow(night) {
         if (!night || !sunKey.known)
             return null;
         var row = { id: sunKey.key, type: "sunauto", name: sunKey.label, currentBool: sunKey.isOn,
@@ -182,21 +188,15 @@ Kirigami.ScrollablePage {
         row.subtitle = night.needsFw === true || weatherKey.isOn && night.enabled !== false ? sunKey.desc
                      : sunKey.desc + " · " + (weatherKey.isOn ? page.usedWhen(night.requires)
                                                               : "Used when “" + weatherKey.label + "” is on");
-        if (sunKey.isOn && weatherKey.isOn) {
-            ["lightColorSunriseMinute", "lightColorSunsetMinute"].forEach(function (id) {
-                var t = map[id];
-                if (t && t.needsFw !== true && t.enabled !== false) {
-                    t.enabled = false;
-                    t.subtitle = "Set from the forecast's sunrise and sunset";
-                }
-            });
-        }
         return row;
     }
     function setSunTimes(on) {
+        page.editSeq++;
         var r = sunKey.set(on);
         if (!r.ok)
             page.toast("Setting: " + (r.tail || r.kind));
+        // Whether the times are locked is the daemon's flag, so re-read as applyPref does.
+        page.applyPrefs(StoandlClient.listWatchPrefs(), page.appTitles);
     }
 
     function resetAll() {
@@ -440,6 +440,8 @@ Kirigami.ScrollablePage {
     Connections {
         target: StoandlClient
         function onDaemonUpChanged() { if (StoandlClient.daemonUp) page.reload(); }
+        // A weather key decides whether the daemon sets the night-backlight times (the fromweather flag).
+        function onConfigChanged(key) { if (key.indexOf("weather.") === 0) page.reload(); }
     }
 
     Component.onCompleted: page.reload()

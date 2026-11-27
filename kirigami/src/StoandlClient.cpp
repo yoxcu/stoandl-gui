@@ -1675,6 +1675,8 @@ QVariant watchPrefRows(const QVariantList &records)
         m[QStringLiteral("debug")]       = flags.contains(QStringLiteral("debug"));
         // The watch's firmware is too old for the pref: shown read-only in "Needs newer watch firmware".
         m[QStringLiteral("needsFw")]     = flags.contains(QStringLiteral("needsfw"));
+        // A night-backlight time stoandl's weather sync sets (the daemon's one rule): shown read-only.
+        m[QStringLiteral("fromWeather")] = flags.contains(QStringLiteral("fromweather"));
         m[QStringLiteral("name")]        = f.value(6);
         m[QStringLiteral("description")] = f.value(7);
         m[QStringLiteral("section")]     = f.value(8).isEmpty() ? QStringLiteral("Other") : f.value(8);
