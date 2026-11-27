@@ -69,6 +69,7 @@ qt_add_qml_module(stoandl-gui
         qml/OptionPicker.qml
         qml/ConfList.js
         qml/StableRows.js
+        qml/DataUsage.js
         qml/DaemonPlaceholder.qml
         qml/WatchPage.qml
         qml/WatchDetailsDialog.qml
@@ -100,6 +101,7 @@ qt_add_qml_module(stoandl-gui
         qml/BackupSettingsPage.qml
         qml/DebugSettingsPage.qml
         qml/HeartbeatPage.qml
+        qml/DataUsagePage.qml
     SOURCES
         src/StoandlClient.h
         src/StoandlClient.cpp

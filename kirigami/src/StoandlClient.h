@@ -219,6 +219,9 @@ public:
     Q_INVOKABLE QVariantList permList(const QString &app); // PermList(s) -> [{key,status,kind,label,lastUsed,reason,required}]
     Q_INVOKABLE QVariantMap  permSet(const QString &app, const QString &key, const QString &decision); // PermSet(s,s,s): allow|deny|reset|later
     Q_INVOKABLE void         refreshPlugins();           // async re-fetch → pluginsChanged + permissionRequestsChanged
+    // Fetch only, no blocking wrapper: ["appDataUsage", days] (AppDataUsage(i)) ->
+    // [{appUuid,appName,permission,declared,requests,sent,received,mobile}] and ["pluginActionLog", app]
+    // (PluginActionLog(s), "" = every app) -> [{at,appUuid,app,pluginUuid,plugin,action,args,error}].
 
     // --- Voice (speech-to-text models, Settings → Voice) ---
     Q_INVOKABLE QVariantMap  voiceStatus();              // VoiceStatus() -> {kind: off|ready|unavailable, tail}

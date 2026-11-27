@@ -2797,6 +2797,56 @@ QVariantList StoandlClient::permList(const QString &app)
     return rows;
 }
 
+namespace {
+// AppDataUsage(i) -> per app and permission (heaviest app first): {appUuid, appName, permission (Internet/<domain> |
+// LocalNetwork | GlobalInternet), target (the permission in words: the domain itself, "Local network", …), declared,
+// requests, sent, received, mobile (bytes over a cellular connection)}.
+QVariant dataUsageRows(const QVariantList &records)
+{
+    QVariantList rows;
+    for (const QVariant &v : records) {
+        const QStringList f = v.toStringList();
+        const QString key = f.value(2);
+        QVariantMap m;
+        m[QStringLiteral("appUuid")]    = f.value(0);
+        m[QStringLiteral("appName")]    = f.value(1);
+        m[QStringLiteral("permission")] = key;
+        m[QStringLiteral("target")]     = key.startsWith(QLatin1String("Internet/")) ? key.mid(9)
+                                        : key == QLatin1String("LocalNetwork")   ? QStringLiteral("Local network")
+                                        : key == QLatin1String("GlobalInternet") ? QStringLiteral("Any host (legacy app)")
+                                        : key;
+        m[QStringLiteral("declared")]   = f.value(3) != QStringLiteral("false");
+        m[QStringLiteral("requests")]   = f.value(4).toLongLong();
+        m[QStringLiteral("sent")]       = f.value(5).toLongLong();
+        m[QStringLiteral("received")]   = f.value(6).toLongLong();
+        m[QStringLiteral("mobile")]     = f.value(7).toLongLong();
+        rows.append(m);
+    }
+    return rows;
+}
+
+// PluginActionLog(s) -> newest first: {at (epoch ms), appUuid, app, pluginUuid, plugin, action, args (JSON, Watch
+// Settings' only), error ("" = it worked)}.
+QVariant actionLogRows(const QVariantList &records)
+{
+    QVariantList rows;
+    for (const QVariant &v : records) {
+        const QStringList f = v.toStringList();
+        QVariantMap m;
+        m[QStringLiteral("at")]         = f.value(0).toLongLong();
+        m[QStringLiteral("appUuid")]    = f.value(1);
+        m[QStringLiteral("app")]        = f.value(2);
+        m[QStringLiteral("pluginUuid")] = f.value(3);
+        m[QStringLiteral("plugin")]     = f.value(4);
+        m[QStringLiteral("action")]     = f.value(5);
+        m[QStringLiteral("args")]       = f.value(6);
+        m[QStringLiteral("error")]      = f.value(7);
+        rows.append(m);
+    }
+    return rows;
+}
+} // namespace
+
 QVariantMap StoandlClient::permSet(const QString &app, const QString &key, const QString &decision)
 {
     return statusMap(callStatus(QStringLiteral("PermSet"), { app, key, decision }));
@@ -2916,6 +2966,8 @@ const ReadSpec *readSpec(const QString &name)
         { QStringLiteral("extList"),          { "ExtList",           nullptr,  "",   extRows,          nullptr } },
         { QStringLiteral("pluginList"),       { "PluginList",        nullptr,  "",   pluginRows,       nullptr } },
         { QStringLiteral("permPending"),      { "PermPending",       nullptr,  "",   permPendingRows,  nullptr } },
+        { QStringLiteral("appDataUsage"),     { "AppDataUsage",      nullptr,  "i",  dataUsageRows,    nullptr } },
+        { QStringLiteral("pluginActionLog"),  { "PluginActionLog",   nullptr,  "s",  actionLogRows,    nullptr } },
         { QStringLiteral("getSyncStatus"),    { "GetSyncStatus",     nullptr,  "",   syncStatusRows,   nullptr } },
         { QStringLiteral("musicStatus"),      { "MusicStatus",       nullptr,  "",   nullptr,          musicStatusMap } },
         { QStringLiteral("listWatchPrefs"),   { "ListWatchPrefs",    nullptr,  "",   watchPrefRows,    nullptr } },

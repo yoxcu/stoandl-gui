@@ -338,7 +338,9 @@ saves and removes a custom vibration; `AppsPage` logs its plugins offer, opens a
 a sideload task (mock only), crashes and restarts an extension (mock only, its last stderr line), opens an extension's settings form and logs its fields
 (`[desc]`/`[help]`) and the values Save would send, then opens it again (`reopened same=true`: the rows
 are built against the stored values, not the previous open's), the permission request banners (`stoandl-smoke: perm
-banners …`) and one app's permission dialog rows (`stoandl-smoke: perms key=status, …`), read-only;
+banners …`) and one app's permission dialog rows (`stoandl-smoke: perms key=status, …`), its network and plugin-action
+sections once fetched (`stoandl-smoke: perms network … · actions …`), then pushes `DataUsagePage`, whose hook logs
+the apps with their domains for 30 days, opens the first, and logs 7 days (`stoandl-smoke: data usage rows|period …`), read-only;
 `WatchPage` logs the firmware answer (`stoandl-smoke: firmware checking=… kind=… update=…`), opens the
 details dialog and logs its firmware state, forces a re-check, runs Sync now and takes a screenshot
 (whose preview Main.qml opens and closes), and (mock only) turns the dialog's developer connection on and

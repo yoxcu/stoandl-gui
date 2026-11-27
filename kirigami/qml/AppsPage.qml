@@ -253,6 +253,9 @@ Kirigami.ScrollablePage {
             });
         });
     }
+    function openDataUsage() { return applicationWindow().pushPage(dataUsagePage); }
+    Component { id: dataUsagePage; DataUsagePage {} }
+
     function smokePerms() {
         page.smokeCrash();
         console.log("stoandl-smoke: perm banners " + page.permGroups.map(function (g) {
@@ -263,7 +266,20 @@ Kirigami.ScrollablePage {
         console.log("stoandl-smoke: perms " + permDialog.rows.map(function (r) {
                         return r.key + "=" + r.status + "/" + r.kind + (r.required ? "/" + r.required : "") + (r.reason ? " (" + r.reason + ")" : "") }).join(", ")
                     + " · unseen waiting " + permDialog.unseenWaiting + " · required missing " + permDialog.requiredMissing.length);
-        permDialog.close();
+        var win = applicationWindow();
+        // The network and plugin-action sections arrive after the dialog opens (fetched), then the Data usage page.
+        win.smokeWhenIdle(function () {
+            console.log("stoandl-smoke: perms network " + permDialog.network.map(function (d) {
+                            return d.target + "=" + (d.sent + d.received) + "/" + d.mobile; }).join(", ")
+                        + " · actions " + permDialog.actions.map(function (a) {
+                            return a.plugin + "." + a.action + (a.error ? " failed" : ""); }).join(", "));
+            permDialog.close();
+            win.smokeWhenIdle(function () {
+                var sub = page.openDataUsage();
+                win.smokeWhenIdle(sub.smokeExercise.bind(sub));
+                win.smokeWhenIdle(function () { win.pageStack.pop(page); });
+            });
+        });
     }
 
     // Segment-aware primary action (§4-0): install .pbw for faces/apps,
@@ -297,6 +313,14 @@ Kirigami.ScrollablePage {
                     page.toast(r.ok ? "System apps restored to default order" : ("Reset failed: " + (r.tail || r.kind)));
                     StoandlClient.refreshApps();
                 })
+        },
+        // What apps sent and received, per domain (recorded with plugins on or off).
+        Kirigami.Action {
+            icon.name: "network-transmit-receive-symbolic"
+            text: "Data usage"
+            visible: !page.extSegment
+            enabled: StoandlClient.daemonUp
+            onTriggered: page.openDataUsage()
         },
         // Pull to refresh needs a touch screen: a mouse gets this and F5, the same re-read.
         Kirigami.Action {

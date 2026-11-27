@@ -2754,6 +2754,34 @@ class MockStoandl(dbus.service.Object):
         self.PermissionRequestsChanged()
         return f"ok:{key or 'all'} {decision}"
 
+    # AppDataUsage over 30 days: app, name, permission, declared, requests, sent, received, mobile (PluginControl.dataUsage).
+    # A week is a quarter of it; heaviest app first, each app's heaviest permission first.
+    MOCK_DATA_USAGE = [
+        ("7e0d3a52-1b6c-4f8e-9a27-3c5d8e1f0b46", "Hue", "LocalNetwork", "true", 1840, 920_000, 5_400_000, 0),
+        ("2c4b7f10-9a3d-4e6b-8f21-5d0c7e9a1b34", "Stocks", "Internet/query1.finance.yahoo.com", "true", 412, 180_000, 2_300_000, 610_000),
+        ("2c4b7f10-9a3d-4e6b-8f21-5d0c7e9a1b34", "Stocks", "Internet/logo.clearbit.com", "false", 9, 3_100, 48_000, 0),
+    ]
+
+    @dbus.service.method(IFACE, in_signature="i", out_signature="as")
+    def AppDataUsage(self, days):
+        days = max(1, min(30, days))
+        return [rec(a, n, k, d, max(1, r * days // 30), s * days // 30, rx * days // 30, m * days // 30)
+                for a, n, k, d, r, s, rx, m in self.MOCK_DATA_USAGE]
+
+    # PluginActionLog: atMs, app, name, plugin, plugin name, action, args (Watch Settings' only), error; newest first.
+    @dbus.service.method(IFACE, in_signature="s", out_signature="as")
+    def PluginActionLog(self, app):
+        now = int(time.time() * 1000)
+        stocks, hue = "2c4b7f10-9a3d-4e6b-8f21-5d0c7e9a1b34", "7e0d3a52-1b6c-4f8e-9a27-3c5d8e1f0b46"
+        rows = [
+            (now - 300_000, stocks, "Stocks", "00000000-0000-0000-0001-000000000002", "Weather", "refresh", "", "TIMEOUT: Weather gave no data within 15 s"),
+            (now - 3_600_000, hue, "Hue", "00000000-0000-0000-0001-000000000001", "Watch Settings", "set", '{"key":"backlightTimeout","value":"5"}', ""),
+            (now - 86_400_000, stocks, "Stocks", "00000000-0000-0000-0001-000000000003", "Music", "set_playing", "", ""),
+        ]
+        if app:
+            rows = [r for r in rows if app in (r[1], r[2]) or r[2].lower() == app.lower()]
+        return [rec(*r) for r in rows]
+
     # --- Voice: the daemon's model store (VoiceModels.kt), speech models and voices alike, downloads ---
     # simulated over 6 s. Each entry: id, name, program, size MB, recommended, note, kind (stt|tts).
     MOCK_SPEECH_MODELS = [

@@ -3,10 +3,13 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import org.stoandl.gui
+import "DataUsage.js" as DataUsage
 
 // One app's permissions (PermList): each with its effective status and last use, the app's reason and
 // whether it needs it (required / optional, nothing when the app doesn't say), Allow / Deny for the
 // undecided, a switch for the decided, Reset back to undecided, and "Ask later" for waiting requests.
+// Below them what the app sent and received in 30 days, per domain (AppDataUsage), and the last plugin
+// actions it had run (PluginActionLog), both fetched after the dialog opens.
 Kirigami.Dialog {
     id: dialog
 
@@ -14,6 +17,9 @@ Kirigami.Dialog {
     property string appTitle: ""
     property bool pluginsOn: true
     property var rows: []
+    // This app's AppDataUsage rows over 30 days (per domain) and its last 10 PluginActionLog rows.
+    property var network: []
+    property var actions: []
     // Waiting requests not yet put off (PermPending's seen flag), which "Ask later" applies to.
     property int unseenWaiting: 0
     // Permissions the app says it needs to work that it doesn't have: waiting for an answer, or denied.
@@ -37,12 +43,20 @@ Kirigami.Dialog {
     }
 
     function reload() {
-        if (!StoandlClient.daemonUp || appUuid === "") { rows = []; unseenWaiting = 0; return; }
+        if (!StoandlClient.daemonUp || appUuid === "") { rows = []; unseenWaiting = 0; network = []; actions = []; return; }
         rows = StoandlClient.permList(appUuid);
         unseenWaiting = StoandlClient.permPending().filter(function (r) {
             return r.appUuid === dialog.appUuid && !r.seen;
         }).length;
+        var uuid = appUuid;
+        StoandlClient.fetch(dialog, [["appDataUsage", 30], ["pluginActionLog", uuid]], function (r) {
+            if (uuid !== dialog.appUuid) return;
+            dialog.network = r[0].filter(function (u) { return u.appUuid === uuid; });
+            dialog.actions = r[1].slice(0, 10);
+        });
     }
+
+    function when(ms) { return Qt.formatDateTime(new Date(ms), "yyyy-MM-dd hh:mm"); }
 
     function decide(key, decision) {
         var r = StoandlClient.permSet(appUuid, key, decision);
@@ -233,5 +247,103 @@ Kirigami.Dialog {
                 }
             }
         }
+
+        // --- what the app sent and received (AppDataUsage), recorded with plugins on or off ---
+        Kirigami.Heading {
+            Layout.fillWidth: true
+            Layout.topMargin: Kirigami.Units.largeSpacing * 2
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            level: 4
+            text: "Network (30 days)"
+        }
+        ReadErrorMessage {
+            id: usageError
+            Layout.fillWidth: true
+            reads: ["appDataUsage", "pluginActionLog"]
+            what: "network use"
+        }
+        QQC2.Label {
+            visible: dialog.network.length === 0 && !usageError.failed
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            wrapMode: Text.WordWrap
+            opacity: 0.7
+            text: "It hasn't used the network in the last 30 days."
+        }
+        Repeater {
+            model: dialog.network
+            delegate: ColumnLayout {
+                id: netRow
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                spacing: 0
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: netRow.modelData.target
+                    elide: Text.ElideMiddle
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: DataUsage.line(netRow.modelData.sent + netRow.modelData.received, netRow.modelData.mobile,
+                                         netRow.modelData.requests)
+                          + (netRow.modelData.declared ? "" : " · not in its manifest")
+                    color: netRow.modelData.declared ? Kirigami.Theme.textColor : Kirigami.Theme.neutralTextColor
+                    font: Kirigami.Theme.smallFont
+                    opacity: 0.8
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        // --- what it had plugins do (PluginActionLog), newest first; only shown once it has ---
+        Kirigami.Heading {
+            visible: dialog.actions.length > 0
+            Layout.fillWidth: true
+            Layout.topMargin: Kirigami.Units.largeSpacing * 2
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            level: 4
+            text: "Recent plugin actions"
+        }
+        Repeater {
+            model: dialog.actions
+            delegate: ColumnLayout {
+                id: actionRow
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                spacing: 0
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: actionRow.modelData.plugin + " · " + actionRow.modelData.action
+                    elide: Text.ElideRight
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: dialog.when(actionRow.modelData.at)
+                          + (actionRow.modelData.error !== "" ? " · failed: " + actionRow.modelData.error : "")
+                    color: actionRow.modelData.error !== "" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                    font: Kirigami.Theme.smallFont
+                    opacity: 0.8
+                    wrapMode: Text.WordWrap
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    visible: actionRow.modelData.args !== ""
+                    text: actionRow.modelData.args
+                    font.family: "monospace"
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    opacity: 0.5
+                    elide: Text.ElideRight
+                }
+            }
+        }
+        Item { Layout.preferredHeight: Kirigami.Units.largeSpacing }
     }
 }
