@@ -157,6 +157,14 @@ def _complications_err(v):
     return None
 
 
+def _complications_entries(v):
+    """What GetConfig reads back (ComplicationSlot.entries): the trailing empty slots left off."""
+    entries = _list_decode(v)
+    while entries and entries[-1] == "-":
+        entries.pop()
+    return _list_encode(entries)
+
+
 # plugins.preferred (the daemon's PreferredSources): category/item=<plugin uuid> entries, each source once.
 _PREFERRED = re.compile(r"([A-Za-z0-9_]+)/([A-Za-z0-9_]+)\s*=\s*([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})")
 
@@ -204,7 +212,7 @@ CONFIG_CHECKS = {
     "firmware.auto_update_window": lambda v: (_time_window_err(v), v),
     "voice.url": lambda v: (_http_url_err(v) if v else None, v),
     "tts.url": lambda v: (_http_url_err(v) if v else None, v),
-    "plugins.complications": lambda v: (_complications_err(v), v),
+    "plugins.complications": lambda v: (_complications_err(v), _complications_entries(v)),
     "plugins.preferred": lambda v: (_preferred_err(v), v),
 }
 
@@ -2834,23 +2842,24 @@ class MockStoandl(dbus.service.Object):
     @dbus.service.method(IFACE, in_signature="sss", out_signature="s")
     def PluginRead(self, category, item, plugin):
         if (category, item) == ("weather", "location"):
-            # The built-in Weather plugin's envelope (WeatherPlugin.observe): one instance with a few scalars and
-            # the hourly temperature series from local midnight, as weather sync fills it.
+            # The built-in Weather plugin's envelope (WeatherPlugin.observe): an instance per weather.locations
+            # entry, under the same key preferences/weather_location gives it, with a few scalars and the hourly
+            # temperature series from local midnight, as weather sync fills it. None with weather sync off.
             start = int(time.time()) // 86400 * 86400
             temps = [12 + round(6 * math.sin((h - 9) / 24 * 2 * math.pi)) for h in range(48)]
             series = {"start": start, "stepSec": 3600,
                       "numericValue": {"values": temps, "unit": "°C"},
                       "shortText": {"values": [f"{t}°C" for t in temps]}}
-            instance = {"instanceId": "00000000-0000-0000-0004-000000000001", "properties": {
-                "name": {"shortText": {"text": "Berlin"}},
+            instances = [{"instanceId": key, "properties": {
+                "name": {"shortText": {"text": name}},
                 "temperature": {"shortText": {"text": "14°C"}, "numericValue": {"value": 14.0, "unit": "°C"}},
                 "hourly_temperature": {"series": series},
-            }}
+            }} for key, name, _, _ in self._weather_places()]
             # The plugin that answers: the one named, else plugins.preferred's choice, else the built-in.
             chosen = plugin or next((m[3] for m in map(_PREFERRED.fullmatch, _list_decode(self.config.get("plugins.preferred", "")))
                                      if m and (m[1], m[2]) == ("weather", "location")), "00000000-0000-0000-0001-000000000002")
             return "ok:" + json.dumps({"pluginUuid": chosen, "validUntilMs": None,
-                                       "instances": [instance]}, ensure_ascii=False)
+                                       "instances": instances}, ensure_ascii=False)
         if category == "preferences":
             return "ok:" + json.dumps({"pluginUuid": "00000000-0000-0000-0001-000000000009", "validUntilMs": None,
                                        "instances": self._preference_instances(item)}, ensure_ascii=False)
@@ -2874,15 +2883,23 @@ class MockStoandl(dbus.service.Object):
                         "category": text(m[1]), "item": text(m[2]), "index": number(m[3]), "property": text(m[4])}})
             return out
         if item == "weather_location":
-            out = []
-            for e in _list_decode(self.config.get("weather.locations", "")):
-                name, lat, lon = e.rsplit(":", 2)
-                key = hashlib.sha256(name.lower().encode()).hexdigest()[:32]
-                out.append({"instanceId": str(uuid.UUID(key)), "properties": {
-                    "name": text(name), "latitude": number(lat), "longitude": number(lon),
-                    "current": {"boolean": {"value": False}}}})
-            return out
+            return [{"instanceId": key, "properties": {
+                "name": text(name), "latitude": number(lat), "longitude": number(lon),
+                "current": {"boolean": {"value": False}}}} for key, name, lat, lon in self._weather_places()]
         return []
+
+    def _weather_places(self):
+        """(key, name, lat, lon) per weather.locations entry, keyed like WeatherSync.keyFor (the first 16 bytes of
+        the lower-cased name's SHA-256), so weather/location and preferences/weather_location instances join.
+        The daemon publishes no places with weather sync off."""
+        if self.config.get("weather.enabled") != "true":
+            return []
+        out = []
+        for e in _list_decode(self.config.get("weather.locations", "")):
+            name, lat, lon = e.rsplit(":", 2)
+            key = str(uuid.UUID(hashlib.sha256(name.lower().encode()).hexdigest()[:32]))
+            out.append((key, name, lat, lon))
+        return out
 
     @dbus.service.method(IFACE, in_signature="sss", out_signature="s")
     def PluginInvoke(self, plugin, action, args):
