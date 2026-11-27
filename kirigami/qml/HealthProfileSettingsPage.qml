@@ -29,13 +29,26 @@ Kirigami.ScrollablePage {
 
     // The intervals the daemon accepts right now (GetHealthProfile's third field: 5min only with a
     // watch on fw 4.39.0+ connected, or when it is already set). An older daemon sends none: offer
-    // the four every firmware takes. Reassigned only on a change, so an open popup isn't reset.
+    // the four every firmware takes. The SpO2 intervals never have 5 min (the watch measures SpO2
+    // every 10 minutes at most).
     readonly property var baseIntervals: ["10min", "30min", "1h", "off"]
     property var intervalOptions: baseIntervals
+    property var spo2Intervals: baseIntervals
+    // Why the watch won't use a key (GetHealthProfile's fourth field, the SpO2 rows: "needs a Time 2",
+    // "needs PebbleOS 4.42"); none when it will, and from an older daemon, which sends none.
+    property var gateState: ({})
+    // Both depend on the connected watch, so they are refreshed on its own whenever it changes; each
+    // is reassigned only on a change, so an open popup isn't reset.
     function applyAllowed(p) {
-        var a = ((p || {})._allowed || {})["hrm_interval"];
-        var next = (a && a.length) ? a : page.baseIntervals;
-        if (JSON.stringify(next) !== JSON.stringify(page.intervalOptions)) page.intervalOptions = next;
+        var allowed = (p || {})._allowed || {};
+        function choices(key) { var a = allowed[key]; return (a && a.length) ? a : page.baseIntervals; }
+        function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+        var hrm = choices("hrm_interval");
+        if (!same(hrm, page.intervalOptions)) page.intervalOptions = hrm;
+        var spo2 = choices("spo2_interval");
+        if (!same(spo2, page.spo2Intervals)) page.spo2Intervals = spo2;
+        var gate = (p || {})._state || {};
+        if (!same(gate, page.gateState)) page.gateState = gate;
     }
 
     // Set one field, then re-read so the shown values stay authoritative (the daemon may normalise).
@@ -64,12 +77,7 @@ Kirigami.ScrollablePage {
                                  function (i) { page.apply(key, options[i]); });
     }
     function boolVal(key) { return page.val(key) === "on"; }
-    // Why the watch won't use [key] (GetHealthProfile's fourth field, the SpO2 rows: "needs a Time 2",
-    // "needs PebbleOS 4.42"); empty when it will, and from an older daemon, which sends none.
-    function state(key) { return (((page.profile || {})._state) || {})[key] || ""; }
-    readonly property string spo2State: page.state("spo2")
-    // The SpO2 intervals (no 5 min: the watch measures SpO2 every 10 minutes at most).
-    readonly property var spo2Intervals: (((page.profile || {})._allowed) || {})["spo2_interval"] || ["10min", "30min", "1h", "off"]
+    readonly property string spo2State: page.gateState["spo2"] || ""
     // [fallback] is the entry to show while the value is unknown (the profile is empty before the daemon is ready).
     readonly property string bodyHelp: "Used by the watch to estimate distance, calories and sleep. Stored on the watch and this device only."
 
@@ -108,8 +116,8 @@ Kirigami.ScrollablePage {
     Connections {
         target: StoandlClient
         function onDaemonUpChanged() { if (StoandlClient.daemonUp) page.reload(); }
-        // A watch connecting or leaving changes which intervals the daemon accepts. Only the choices
-        // are refreshed, so a half-typed field isn't overwritten.
+        // A watch connecting or leaving changes which intervals the daemon accepts and whether the
+        // SpO2 rows apply. Only those are refreshed, so a half-typed field isn't overwritten.
         function onWatchesChanged(rows) {
             if (StoandlClient.daemonUp)
                 StoandlClient.fetch(allowedFetch, ["healthProfile"], page.applyAllowed);
