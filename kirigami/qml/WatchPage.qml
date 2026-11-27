@@ -338,7 +338,7 @@ Kirigami.ScrollablePage {
         applicationWindow().smokeWhenIdle(function () {
             console.log("stoandl-smoke: battery kind=" + (bp.insights ? bp.insights.kind : "none")
                         + " watchConnected=" + bp.watchConnected + " hasInsights=" + bp.hasInsights);
-            console.log("stoandl-smoke: battery faces " + bp.smokeFaces());
+            console.log("stoandl-smoke: battery faces kind=" + bp.facesKind + " " + bp.smokeFaces());
             page.smokeLinkPause();
         });
         // STOANDL_SMOKE_FLASH=1: start a flash the way Settings → Diagnostics & developer does (sideloadFirmware, which

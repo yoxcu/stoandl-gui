@@ -28,6 +28,7 @@ Kirigami.ScrollablePage {
     // [{uuid, name, hours, dropPerHour, lastSeen, few, current, label, detail, frac}] most hours first;
     // label/detail/frac are computed in reload() (frac: the bar, scaled to the worst face).
     property var faces: []
+    property string facesKind: ""     // BatteryWatchfaces' status: notready (capture off), unknown (no watch), ok
     property double nowSec: 0
     property double rangeStart: 0
     // Precomputed x-axis ticks [{frac, text}] — computed in reload() so the Repeater delegate reads
@@ -75,12 +76,15 @@ Kirigami.ScrollablePage {
             var pw = r[3];
             for (var j = 0; j < pw.length; ++j) pw[j].color = page.sliceColor(pw[j].category, j);
             page.power = pw;
-            var fs = r[4];
+            page.facesKind = r[4].kind;
+            var fs = r[4].rows;
             var worst = 0;
             for (var k = 0; k < fs.length; ++k) worst = Math.max(worst, fs[k].dropPerHour);
             for (var m = 0; m < fs.length; ++m) {
                 fs[m].label = fs[m].name !== "" ? fs[m].name : fs[m].uuid;
-                fs[m].detail = fs[m].dropPerHour.toFixed(1) + " %/h over " + Math.round(fs[m].hours) + " h";
+                // One decimal below 10 h, as the daemon sends it (rounded down): a few-hours face never reads 6.
+                var hrs = fs[m].hours < 10 ? fs[m].hours.toFixed(1) : String(Math.round(fs[m].hours));
+                fs[m].detail = fs[m].dropPerHour.toFixed(1) + " %/h over " + hrs + " h";
                 fs[m].frac = worst > 0 ? fs[m].dropPerHour / worst : 0;
             }
             page.faces = fs;
@@ -625,9 +629,23 @@ Kirigami.ScrollablePage {
                     Kirigami.PlaceholderMessage {
                         Layout.fillWidth: true
                         visible: page.faces.length < 1
-                        icon.name: "preferences-desktop-theme-symbolic"
-                        text: "No watchface hours yet"
-                        explanation: "Needs PebbleOS 4.39 or later, which names the face in every hourly heartbeat."
+                        icon.name: page.facesKind === "notready" ? "battery-missing-symbolic" : "preferences-desktop-theme-symbolic"
+                        // notready: battery.heartbeat is off (the page may still show the GATT level); unknown: no
+                        // watch connected; only an ok: with no rows means the firmware names no face.
+                        text: page.facesKind === "notready" ? "Battery capture is off"
+                              : page.facesKind === "unknown" ? "No watch connected"
+                              : "No watchface hours yet"
+                        explanation: page.facesKind === "notready"
+                                ? "Drain per watchface comes from the watch's hourly battery report. " + heartbeatKey.egressText
+                              : page.facesKind === "unknown" ? "Drain per watchface is for the connected watch."
+                              : "Needs PebbleOS 4.39 or later, which names the face in every hourly heartbeat."
+                        helpfulAction: Kirigami.Action {
+                            icon.name: "battery-symbolic"
+                            text: "Turn on " + heartbeatKey.label
+                            visible: page.facesKind === "notready" && heartbeatKey.known
+                            enabled: visible && !heartbeatKey.isOn
+                            onTriggered: { heartbeatKey.turnOn(); page.reload(); }
+                        }
                     }
 
                     Repeater {

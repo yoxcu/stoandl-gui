@@ -880,7 +880,7 @@ class MockStoandl(dbus.service.Object):
         if self.config.get("battery.heartbeat") == "false":
             return "notready:battery capture disabled"
         if self._resolve_connected(watch) is None:
-            return "ok:"
+            return f"unknown:{watch or 'watch'}"
         now = int(time.time())
         span_h = max(1.0, min(now - int(sinceEpoch), 30 * 86400) / 3600.0)
         faces = [("5e5da3f1", "Kalk", 0.55 * span_h, 1.42, now - 600, 1),

@@ -504,11 +504,17 @@ QVariantList StoandlClient::batteryPower(const QString &watch, qlonglong sinceEp
 }
 
 namespace {
+// {kind, rows}: the card tells capture off (notready:) and no watch connected (unknown:) apart
+// from no counted hours (ok: with no rows).
 QVariant batteryWatchfaceRows(const Status &s)
 {
+    QVariantMap m;
+    m[QStringLiteral("kind")] = s.kind;
     QVariantList out;
-    if (!s.ok())
-        return out;
+    if (!s.ok()) {
+        m[QStringLiteral("rows")] = out;
+        return m;
+    }
     // tail = newline-joined "uuid\tname\thours\tdropPerHour\tlastSeen\tfew\tcurrent" (most hours first).
     const QStringList rows = s.tail.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     out.reserve(rows.size());
@@ -524,7 +530,8 @@ QVariant batteryWatchfaceRows(const Status &s)
         p[QStringLiteral("current")]     = f.value(6) == QLatin1String("1");  // the face on the wrist now
         out.append(p);
     }
-    return out;
+    m[QStringLiteral("rows")] = out;
+    return m;
 }
 } // namespace
 
