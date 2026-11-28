@@ -307,6 +307,8 @@ StoandlClient::StoandlClient(QObject *parent)
                   this, SLOT(onLockerChanged()));
     m_bus.connect(SERVICE, PATH, IFACE, QStringLiteral("CalendarsChanged"),
                   this, SLOT(onCalendarsChanged()));
+    m_bus.connect(SERVICE, PATH, IFACE, QStringLiteral("WatchPrefsChanged"),
+                  this, SLOT(onWatchPrefsChanged()));
     m_bus.connect(SERVICE, PATH, IFACE, QStringLiteral("LanguageProgress"),
                   this, SLOT(onLanguageProgress(QString, int, QString)));
     m_bus.connect(SERVICE, PATH, IFACE, QStringLiteral("ExtensionsChanged"),
@@ -2700,6 +2702,12 @@ void StoandlClient::onLockerChanged()
     qCDebug(lcStoandl) << "signal LockerChanged → refreshApps()";
     m_icons.clear();    // an app's icon can come or go with the locker (pending answers still land)
     refreshApps();      // emits appsChanged (covers on-watch/CLI installs/removes + active-face change)
+}
+
+void StoandlClient::onWatchPrefsChanged()
+{
+    qCDebug(lcStoandl) << "signal WatchPrefsChanged → watchPrefsChanged()";
+    emit watchPrefsChanged();  // the Watch preferences page re-reads ListWatchPrefs (a change on the wrist)
 }
 
 void StoandlClient::onCalendarsChanged()

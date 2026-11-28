@@ -124,14 +124,13 @@ Kirigami.ScrollablePage {
             rows.splice(rows.findIndex(function (r) { return r.id === night.id; }) + 1, 0, { id: auto.id, type: auto.type });
         }
         var sections = order.map(function (t) {
-            return { title: t, advanced: t === "Advanced", needsFw: false, rows: page.collapseSlots(buckets[t], map) };
+            return { title: t, advanced: t === "Advanced", needsFw: false, rows: page.collapseSlots(buckets[t], map, "") };
         });
         var shape = sections.filter(function (g) { return !g.advanced; })
                             .concat(sections.filter(function (g) { return g.advanced; }));
         if (newerFw.length > 0)
-            shape.push({ title: "Needs newer watch firmware", advanced: false, needsFw: true, rows: page.collapseSlots(newerFw, map) });
-        // A search hit on an unused schedule opens the one "Add schedule" row, which carries only the first
-        // unused slot's id (collapseSlots).
+            shape.push({ title: "Needs newer watch firmware", advanced: false, needsFw: true, rows: page.collapseSlots(newerFw, map, "fw") });
+        // A search hit on an unused schedule (its row hidden) opens the group's "Add schedule" row (collapseSlots).
         var hit = map[page.focusId];
         if (hit && hit.type === "quietslot" && !hit.slotUsed) {
             shape.forEach(function (g) {
@@ -234,7 +233,7 @@ Kirigami.ScrollablePage {
         var addRowId = function () {
             var add = [].concat.apply([], page.prefShape.map(function (g) { return g.rows; }))
                         .filter(function (r) { return r.type === "quietslotadd"; })[0];
-            return add ? add.id : "none";
+            return add && page.prefMap[add.id].target !== "" ? page.prefMap[add.id].target : "none";
         };
         var addId = addRowId();
         var legacy = ["dndWeekdayScheduleEnabled", "dndWeekdaySchedule", "dndWeekendScheduleEnabled", "dndWeekendSchedule"]
@@ -245,6 +244,7 @@ Kirigami.ScrollablePage {
                     }).join(", ") + " · add on " + addId + " · legacy rows " + legacy.length);
         if (addId !== "none" && page.prefMap[addId].enabled !== false && StoandlClient.daemonVersion.indexOf("mock") === 0) {
             var sid = addId;
+            var shapeBefore = page.prefShape;  // adding and deleting a schedule must rebuild no row
             page.openSlot(sid, "New Quiet Time schedule");
             var dlg = slotDialogLoader.item;
             dlg.preset = 3;
@@ -262,7 +262,8 @@ Kirigami.ScrollablePage {
             page.openSlot(sid);
             dlg.remove();
             console.log("stoandl-smoke: quiet schedule " + sid + " add '" + added + "' -> '" + afterAdd + "' (reopened " + reopened
-                        + ") · edit -> '" + afterEdit + "' · delete -> '" + page.prefMap[sid].current + "' · add on " + addRowId());
+                        + ") · edit -> '" + afterEdit + "' · delete -> '" + page.prefMap[sid].current + "' · add on " + addRowId()
+                        + " · rows kept=" + (page.prefShape === shapeBefore));
         } else {
             console.log("stoandl-smoke: quiet schedule round-trip skipped");
         }
@@ -409,24 +410,22 @@ Kirigami.ScrollablePage {
         var body = p.slotEnabled ? p.current : String(p.current).slice(4);
         page.applyPref(p.id, (on ? "" : "off ") + body);
     }
-    // The unused schedules are one "Add schedule" row (type "quietslotadd", on the first unused slot) after
-    // the used ones.
-    function collapseSlots(rows, prefs) {
-        var out = [];
-        var add = null;
-        var addAt = -1;
-        rows.forEach(function (r) {
-            if (r.type !== "quietslot" || (prefs[r.id] && prefs[r.id].slotUsed)) {
-                if (r.type === "quietslot" && add !== null)
-                    addAt = out.length + 1;
-                out.push(r);
-            } else if (add === null) {
-                add = { id: r.id, type: "quietslotadd" };
-                addAt = out.length;
-            }
-        });
-        if (add !== null)
-            out.splice(addAt, 0, add);
+    // The five schedules keep their rows whether used or not (an unused one is hidden), followed by one
+    // "Add schedule" row (type "quietslotadd") that opens the dialog on the first unused one. So adding or
+    // deleting a schedule changes only prefMap, never the shape, and the page rebuilds nothing. The add row's
+    // prefMap entry ([group] tells the firmware group apart) names that slot as `target`, "" when all are used.
+    function collapseSlots(rows, prefs, group) {
+        var slots = rows.filter(function (r) { return r.type === "quietslot"; });
+        if (slots.length === 0)
+            return rows;
+        var free = slots.filter(function (r) { return !(prefs[r.id] && prefs[r.id].slotUsed); })[0];
+        var target = free ? prefs[free.id] : null;
+        var addId = "quietslotadd" + (group ? ":" + group : "");
+        prefs[addId] = { id: addId, type: "quietslotadd", target: target ? target.id : "",
+                         enabled: target ? target.enabled : false, subtitle: target ? target.subtitle : "",
+                         needsFw: target ? target.needsFw === true : false };
+        var out = rows.slice();
+        out.splice(out.indexOf(slots[slots.length - 1]) + 1, 0, { id: addId, type: "quietslotadd" });
         return out;
     }
     function openSlot(id, title) {
@@ -442,6 +441,9 @@ Kirigami.ScrollablePage {
         function onDaemonUpChanged() { if (StoandlClient.daemonUp) page.reload(); }
         // A weather key decides whether the daemon sets the night-backlight times (the fromweather flag).
         function onConfigChanged(key) { if (key.indexOf("weather.") === 0) page.reload(); }
+        // A pref changed on the wrist (a schedule added on the watch), by another client, or by the sync after a
+        // connect. Our own sets poke too; the re-read then patches nothing.
+        function onWatchPrefsChanged() { page.reload(); }
     }
 
     Component.onCompleted: page.reload()
@@ -546,6 +548,11 @@ Kirigami.ScrollablePage {
                             Layout.fillWidth: true
                             Layout.preferredHeight: status === Loader.Ready || !active ? -1 : Kirigami.Units.gridUnit * 3
                             active: sectionItem.shown
+                            // An unused schedule is hidden (the "Add schedule" row stands for it), and so is
+                            // that row once all five are used.
+                            visible: modelData.type === "quietslot" ? pref.slotUsed === true
+                                   : modelData.type === "quietslotadd" ? pref.target !== ""
+                                   : true
                             asynchronous: sectionItem.index > 0 && page.focusId === ""
                             onLoaded: if (modelData.id === page.focusId) focusFlash.reveal(prefLoader)
                             sourceComponent: modelData.type === "bool" ? boolPref
@@ -768,7 +775,7 @@ Kirigami.ScrollablePage {
                                 }
                             }
 
-                            // The unused schedules, as one row: it opens the dialog on the first of them.
+                            // The unused schedules, as one row: it opens the dialog on the first of them (its `target`).
                             Component {
                                 id: addSlotPref
                                 FormCard.FormButtonDelegate {
@@ -777,7 +784,7 @@ Kirigami.ScrollablePage {
                                                                                    : "Up to five; Quiet Time while any of them is on"
                                     icon.name: "list-add-symbolic"
                                     enabled: prefLoader.pref.enabled !== false
-                                    onClicked: page.openSlot(prefLoader.modelData.id, "New Quiet Time schedule")
+                                    onClicked: page.openSlot(prefLoader.pref.target, "New Quiet Time schedule")
                                 }
                             }
 

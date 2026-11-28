@@ -1880,6 +1880,8 @@ class MockStoandl(dbus.service.Object):
         option_fw = p.get("optionFw", {}).get(cur)
         late = self._too_old(p.get("minFw")) or (self._too_old(option_fw) and f"{cur} {self._too_old(option_fw)}")
         sync = f"{late}; it syncs once the watch is updated" if late else "syncs to the watch on next connect"
+        # The daemon pokes after a quiet 300 ms (its own sets included); the page re-reads, changing nothing.
+        GLib.timeout_add(300, lambda: self.WatchPrefsChanged() and False)
         return f"ok:Set {pref_id} = {cur} ({sync})"
 
     # --- Notifications -----------------------------------------------------
@@ -3172,6 +3174,12 @@ class MockStoandl(dbus.service.Object):
         # ListCalendars (+ListCalendarSources). The real daemon fires it when an async
         # sync adds/drops calendars AFTER a source CRUD; the Calendars page also keeps a
         # short settle-timer as the fallback. Emitted from the calendar-source mutators.
+        pass
+
+    @dbus.service.signal(IFACE, signature="")
+    def WatchPrefsChanged(self):
+        # Poke: re-call ListWatchPrefs. The real daemon fires it when the watch's prefs change (set here,
+        # by another client, on the wrist, or synced after a connect), once per 300 ms burst.
         pass
 
     # --- firmware progress walker (pushes FirmwareProgress on a GLib tick) --

@@ -402,10 +402,11 @@ refused until one is removed; single answers them `unavailable:`; the catalog's 
 while `language.download` is `true`).
 
 ## Hard rules
-- **The interface has eleven signals (`WatchesChanged`/`FirmwareProgress`/`LockerChanged`/
+- **The interface has twelve signals (`WatchesChanged`/`FirmwareProgress`/`LockerChanged`/
   `LanguageProgress`/`ExtensionsChanged`/`ExtensionStateChanged`/`CalendarsChanged`/`PluginsChanged`/
-  `PermissionRequestsChanged`/`ConfigChanged`/`TaskChanged`) that augment polling — polling stays as the
-  fallback.** (`TaskChanged(s kind, s status)` → the watch tasks above.)
+  `PermissionRequestsChanged`/`WatchPrefsChanged`/`ConfigChanged`/`TaskChanged`) that augment polling — polling
+  stays as the fallback.** (`WatchPrefsChanged` → `watchPrefsChanged()`: Watch preferences re-reads, so a change
+  on the wrist shows without reopening the page.) (`TaskChanged(s kind, s status)` → the watch tasks above.)
   (`ConfigChanged(s key)` → `configChanged(key)`: the settings pages re-read, the cached schema is
   dropped, and `forwarding` follows notification.forward.) (`CalendarsChanged` → `refreshCalendars()`: the daemon
   pokes it when an async sync adds/drops calendars after a source CRUD, so the Calendars page updates

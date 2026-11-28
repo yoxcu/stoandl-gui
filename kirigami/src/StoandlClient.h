@@ -401,6 +401,7 @@ Q_SIGNALS:
     void pairStatus(const QString &kind, const QString &msg); // Pair/Repair poll
     void findWatchResult(bool ok);
     void appsChanged(const QVariantList &rows);      // ListApps refresh (Apps screen)
+    void watchPrefsChanged();                         // WatchPrefsChanged poke: re-call ListWatchPrefs
     void extensionsChanged(const QVariantList &rows); // ExtList refresh (Plugins screen)
     void pluginsChanged(const QVariantList &rows);    // PluginList refresh
     void permissionRequestsChanged(const QVariantList &rows); // PermPending refresh
@@ -437,6 +438,7 @@ private Q_SLOTS:
     void onWatchesChanged();                                          // poke → refreshWatches()
     void onFirmwareProgress(const QString &phase, int percent, const QString &detail); // → firmwareStatus()
     void onLockerChanged();                                           // poke → refreshApps()
+    void onWatchPrefsChanged();                                       // poke → watchPrefsChanged()
     void onCalendarsChanged();                                        // poke → refreshCalendars()
     void onLanguageProgress(const QString &phase, int percent, const QString &detail); // → languageStatus()
     void onExtensionsChanged();                                       // poke → refreshExtensions()
