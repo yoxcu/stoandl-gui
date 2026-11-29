@@ -39,10 +39,7 @@ FormCard.AbstractFormDelegate {
     onCanceled: helpButton.holdPending = false
     Keys.onPressed: (event) => helpButton.keyPressed(event)
 
-    TapHandler {
-        acceptedButtons: Qt.RightButton
-        onTapped: helpButton.show()
-    }
+    HelpTapHandler { help: helpButton }
 
     contentItem: RowLayout {
         spacing: 0

@@ -288,6 +288,11 @@ data (quick-launch options, color presets) in page scope and do the per-row look
 (`readonly property var pref: page.prefMap[modelData.id]`, where `page` resolves); the inline Components
 read only the Loader's properties.
 
+**Touch-tap gotcha:** a `TapHandler` that only sets `acceptedButtons: Qt.RightButton` also takes every touch tap on
+Qt 6.12 (a finger has no buttons). The rows' right-click help is `HelpTapHandler` (mouse and touchpad only); give
+any other right-click handler `acceptedDevices` too. `tests/tst_rowtap.qml` (needs 6.12 to fail: the builder's
+`rootfs2`, with `QT_QUICK_CONTROLS_STYLE=org.kde.breeze` as on the phone).
+
 **Leading/trailing gotcha:** Kirigami Addons 1.15's FormDelegateLayout delegates (FormTextDelegate,
 FormSwitchDelegate, FormButtonDelegate, …; not FormHeader, which places its trailing item directly) show a
 `leading`/`trailing` item through a `LayoutItemProxy` whose visibility reads the item's own. The proxy takes the

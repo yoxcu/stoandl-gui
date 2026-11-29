@@ -52,10 +52,7 @@ FormCard.AbstractFormDelegate {
     onReleased: helpButton.holdEnded()
     onCanceled: helpButton.holdPending = false
 
-    TapHandler {
-        acceptedButtons: Qt.RightButton
-        onTapped: helpButton.show()
-    }
+    HelpTapHandler { help: helpButton }
 
     contentItem: ColumnLayout {
         spacing: 0

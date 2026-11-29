@@ -77,6 +77,7 @@ qt_add_qml_module(stoandl-gui
         qml/WatchDetailsDialog.qml
         qml/BatteryPage.qml
         qml/HealthPage.qml
+        qml/HelpTapHandler.qml
         qml/AppsPage.qml
         qml/AppPermissionsDialog.qml
         qml/NotificationsPage.qml

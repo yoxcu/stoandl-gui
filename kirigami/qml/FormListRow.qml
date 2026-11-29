@@ -56,10 +56,7 @@ FormCard.AbstractFormDelegate {
     Accessible.description: root.description + (root.help !== "" ? " " + root.help : "")
     Keys.onPressed: (event) => helpButton.keyPressed(event)
 
-    TapHandler {
-        acceptedButtons: Qt.RightButton
-        onTapped: helpButton.show()
-    }
+    HelpTapHandler { help: helpButton }
 
     contentItem: ColumnLayout {
         spacing: Kirigami.Units.smallSpacing
