@@ -757,7 +757,8 @@ Kirigami.ScrollablePage {
                         + (modelData.actions.length ? (modelData.sources.length ? " · " : "") + "actions: " + modelData.actions.join(", ") : "")
                         + ((modelData.preferredFor || []).length ? " · preferred for " + modelData.preferredFor.join(", ") : "")
                     trailing: QQC2.ToolButton {
-                        visible: pluginRow.modelData.kind === "pbw"
+                        id: pluginCfg
+                        ProxyShown { item: pluginCfg; shown: pluginRow.modelData.kind === "pbw" }
                         icon.name: "configure-symbolic"
                         display: QQC2.AbstractButton.IconOnly
                         QQC2.ToolTip.text: "Settings"
@@ -830,7 +831,9 @@ Kirigami.ScrollablePage {
                     onToggled: page.extToggle(modelData)
 
                     trailing: RowLayout {
+                        id: extTrailing
                         spacing: Kirigami.Units.smallSpacing
+                        ProxyShown { item: extTrailing }
 
                         // Runtime-state chip from ExtensionStateChanged: a quarantined or crashed
                         // (exited, restarting) extension is shown distinctly instead of the stale

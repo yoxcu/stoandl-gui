@@ -168,7 +168,7 @@ ColumnLayout {
 
             QQC2.Button {
                 id: sttTest
-                visible: !card.tts
+                ProxyShown { item: sttTest; shown: !card.tts }
                 text: card.transcribing ? "Listening…" : "Try a recording…"
                 icon.name: "audio-input-microphone-symbolic"
                 enabled: card.status.kind === "ready" && !card.transcribing
@@ -177,7 +177,7 @@ ColumnLayout {
 
             RowLayout {
                 id: testButtons
-                visible: card.tts
+                ProxyShown { item: testButtons; shown: card.tts }
                 spacing: Kirigami.Units.smallSpacing
                 QQC2.Button {
                     text: "Test voice"

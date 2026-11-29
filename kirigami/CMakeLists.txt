@@ -57,6 +57,7 @@ qt_add_qml_module(stoandl-gui
     VERSION 1.0
     QML_FILES
         qml/Main.qml
+        qml/ProxyShown.qml
         qml/StatusChip.qml
         qml/LazyProgressBar.qml
         qml/ActionChip.qml

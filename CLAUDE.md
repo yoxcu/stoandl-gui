@@ -288,6 +288,13 @@ data (quick-launch options, color presets) in page scope and do the per-row look
 (`readonly property var pref: page.prefMap[modelData.id]`, where `page` resolves); the inline Components
 read only the Loader's properties.
 
+**Leading/trailing gotcha:** Kirigami Addons 1.15's form delegates show a `leading`/`trailing` item through a
+`LayoutItemProxy` whose visibility reads the item's own, so once anything above the row is hidden (a card on
+another tab, a section before the daemon is up) the item stays hidden until the row is rebuilt. Every such
+item carries `ProxyShown { item: <its id>; shown: <its condition> }` instead of a `visible:` binding
+(`qml/ProxyShown.qml`; `tests/tst_proxyshown.qml`, `QT_QPA_PLATFORM=offscreen qmltestrunner -input tests`).
+The container's older Kirigami Addons has no proxy, so the smoke harness can't show the bug.
+
 ## Headless smoke harness
 
 `STOANDL_SMOKE_MS=<ms>` makes the app step through every tab one per tick, call `smokeExercise()` on any
