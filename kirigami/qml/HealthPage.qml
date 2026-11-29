@@ -390,8 +390,6 @@ Kirigami.ScrollablePage {
             visible: StoandlClient.daemonUp && page.hasData
             title: "Steps"
             trailing: Kirigami.Icon {
-                id: rowIcon0
-                ProxyShown { item: rowIcon0 }
                 source: "view-statistics-symbolic"
                 implicitWidth: Kirigami.Units.iconSizes.smallMedium
                 implicitHeight: Kirigami.Units.iconSizes.smallMedium
@@ -471,8 +469,6 @@ Kirigami.ScrollablePage {
             visible: StoandlClient.daemonUp && page.hasData
             title: "Sleep"
             trailing: Kirigami.Icon {
-                id: rowIcon1
-                ProxyShown { item: rowIcon1 }
                 source: "weather-clear-night-symbolic"
                 implicitWidth: Kirigami.Units.iconSizes.smallMedium
                 implicitHeight: Kirigami.Units.iconSizes.smallMedium
@@ -622,8 +618,6 @@ Kirigami.ScrollablePage {
             visible: StoandlClient.daemonUp && page.hrAvailable
             title: "Heart rate"
             trailing: Kirigami.Icon {
-                id: rowIcon2
-                ProxyShown { item: rowIcon2 }
                 source: "stoandl-heart-symbolic"   // bundled monochrome heart (Breeze hearts are colored)
                 isMask: true                        // Kirigami.Icon can force monochrome here (the tab can't)
                 implicitWidth: Kirigami.Units.iconSizes.smallMedium

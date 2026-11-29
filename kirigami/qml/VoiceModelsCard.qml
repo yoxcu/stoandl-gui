@@ -158,6 +158,7 @@ ColumnLayout {
         Layout.topMargin: Kirigami.Units.smallSpacing
 
         FormCard.FormTextDelegate {
+            id: statusRow
             text: card.tts ? "Text to speech" : "Speech to text"
             description: card.status.kind === "ready" ? "Ready — " + (card.status.tail || "").split("\t").join(" ")
                        : card.status.kind === "off" ? "Off"
@@ -168,7 +169,7 @@ ColumnLayout {
 
             QQC2.Button {
                 id: sttTest
-                ProxyShown { item: sttTest; shown: !card.tts }
+                ProxyShown { item: sttTest; row: statusRow; shown: !card.tts }
                 text: card.transcribing ? "Listening…" : "Try a recording…"
                 icon.name: "audio-input-microphone-symbolic"
                 enabled: card.status.kind === "ready" && !card.transcribing
@@ -177,7 +178,7 @@ ColumnLayout {
 
             RowLayout {
                 id: testButtons
-                ProxyShown { item: testButtons; shown: card.tts }
+                ProxyShown { item: testButtons; row: statusRow; shown: card.tts }
                 spacing: Kirigami.Units.smallSpacing
                 QQC2.Button {
                     text: "Test voice"

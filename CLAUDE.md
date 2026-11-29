@@ -288,12 +288,18 @@ data (quick-launch options, color presets) in page scope and do the per-row look
 (`readonly property var pref: page.prefMap[modelData.id]`, where `page` resolves); the inline Components
 read only the Loader's properties.
 
-**Leading/trailing gotcha:** Kirigami Addons 1.15's form delegates show a `leading`/`trailing` item through a
-`LayoutItemProxy` whose visibility reads the item's own, so once anything above the row is hidden (a card on
-another tab, a section before the daemon is up) the item stays hidden until the row is rebuilt. Every such
-item carries `ProxyShown { item: <its id>; shown: <its condition> }` instead of a `visible:` binding
-(`qml/ProxyShown.qml`; `tests/tst_proxyshown.qml`, `QT_QPA_PLATFORM=offscreen qmltestrunner -input tests`).
-The container's older Kirigami Addons has no proxy, so the smoke harness can't show the bug.
+**Leading/trailing gotcha:** Kirigami Addons 1.15's FormDelegateLayout delegates (FormTextDelegate,
+FormSwitchDelegate, FormButtonDelegate, …; not FormHeader, which places its trailing item directly) show a
+`leading`/`trailing` item through a `LayoutItemProxy` whose visibility reads the item's own. The proxy takes the
+item only while visible and the item counts as visible only once taken, so a row made while its page is hidden
+(Apps & Faces on a fresh start) never shows it, and one hidden later (a card on another tab) loses it for good.
+Every such item carries `ProxyShown { item: <its id>; row: <the delegate's id>; shown: <its condition> }` instead
+of a `visible:` binding (`qml/ProxyShown.qml`; the item is parentless then, so the proxy is found through the
+row). Tests: `tests/tst_proxyshown.qml` (the 1.15 layout rebuilt) and `tests/tst_proxyshown_formcard.qml` (the
+installed FormCard), `QT_QPA_PLATFORM=offscreen qmltestrunner -input tests`. The container's older Kirigami
+Addons has no proxy, so neither the smoke harness nor the FormCard test can show the bug there: run them on
+1.15 (the builder's `rootfs2` chroot has qmltestrunner and kirigami-addons 1.15 under the `.qmltest` virtual
+package, 2026-11-29).
 
 ## Headless smoke harness
 
