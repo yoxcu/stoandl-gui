@@ -366,19 +366,50 @@ Kirigami.ScrollablePage {
         });
     }
 
+    // The apps muted on their own (StoandlClient.mutedApps): "NeoChat muted until 12:01" for one,
+    // "Calendar and Matrix muted" for two, "3 apps muted" past that.
+    function mutedAppsText(apps) {
+        if (apps.length === 1) {
+            var a = apps[0];
+            return a.name + " muted" + (a.muteKind === "until" ? " until " + applicationWindow().formatUntil(a.mutedUntil)
+                                      : a.muteKind === "weekdays" || a.muteKind === "weekends" ? " on " + a.muteKind : "");
+        }
+        if (apps.length === 2)
+            return apps[0].name + " and " + apps[1].name + " muted";
+        return apps.length + " apps muted";
+    }
+
+    function unmuteApp(name) {
+        var r = StoandlClient.notifSetMute(name, "never");
+        applicationWindow().showPassiveNotification(r.ok ? r.tail : "Could not unmute: " + (r.tail || r.kind));
+    }
+
     // The notification chips (mock only: a real daemon would hold notifications back meanwhile): mute every
-    // app for 30 minutes, then the chip's Resume.
+    // app for 30 minutes, then the chip's Resume. The mock's Calendar (always) and Matrix (weekdays) give the
+    // muted-apps chip; muting Signal for an hour and unmuting the other two leaves its one-app form.
     function smokeChips() {
         if (StoandlClient.daemonVersion.indexOf("mock") !== 0)
             return;
         StoandlClient.notifSetMuteAll("30m");
         applicationWindow().smokeWhenIdle(function () {
             console.log("stoandl-smoke: watch chips muted=" + mutedChip.visible + " '" + mutedChip.text
-                        + "' forwarding=" + forwardingChip.visible);
+                        + "' forwarding=" + forwardingChip.visible + " apps='" + mutedAppsChip.text + "'");
             mutedChip.triggered();
             applicationWindow().smokeWhenIdle(function () {
-                console.log("stoandl-smoke: watch chips after Resume shown=" + notifChips.visible);
-                page.smokeSwitchWatch();
+                console.log("stoandl-smoke: watch chips after Resume muted=" + mutedChip.visible);
+                StoandlClient.notifSetMute("Signal", "1h");
+                StoandlClient.notifSetMute("Calendar", "never");
+                StoandlClient.notifSetMute("Matrix", "never");
+                applicationWindow().smokeWhenIdle(function () {
+                    console.log("stoandl-smoke: muted apps one='" + mutedAppsChip.text + "' unmute=" + mutedAppsChip.closable);
+                    mutedAppsChip.triggered();
+                    applicationWindow().smokeWhenIdle(function () {
+                        console.log("stoandl-smoke: muted apps after Unmute shown=" + mutedAppsChip.visible);
+                        StoandlClient.notifSetMute("Calendar", "always");
+                        StoandlClient.notifSetMute("Matrix", "weekdays");
+                        page.smokeSwitchWatch();
+                    });
+                });
             });
         });
     }
@@ -470,12 +501,13 @@ Kirigami.ScrollablePage {
             text: "Bluetooth is off — turn it on to connect your Pebble. The daemon reconnects automatically."
         }
 
-        // --- notifications held back on purpose: forwarding off, every app muted for a while. A chip each,
-        // with its fix; the chip itself goes to the Alerts tab (notification.forward's control is in
-        // Settings → Notifications).
+        // --- notifications held back on purpose: forwarding off, every app muted for a while, apps muted on
+        // their own. A chip each, with its fix; the chip itself goes to the Alerts tab (notification.forward's
+        // control is in Settings → Notifications, the per-app mutes in the Alerts tab's per-app list).
         Flow {
             id: notifChips
-            visible: StoandlClient.daemonUp && (!StoandlClient.forwarding || StoandlClient.mutedUntil > 0)
+            visible: StoandlClient.daemonUp && (!StoandlClient.forwarding || StoandlClient.mutedUntil > 0
+                                                || StoandlClient.mutedApps.length > 0)
             Layout.fillWidth: true
             Layout.topMargin: Kirigami.Units.largeSpacing
             Layout.leftMargin: Kirigami.Units.largeSpacing
@@ -498,6 +530,18 @@ Kirigami.ScrollablePage {
                 icon.name: "notifications-disabled-symbolic"
                 actionText: "Resume"
                 onTriggered: applicationWindow().resumeNotifications()
+                onClicked: applicationWindow().showTab(3)
+            }
+            ActionChip {
+                id: mutedAppsChip
+                readonly property var apps: StoandlClient.mutedApps
+                visible: apps.length > 0
+                text: page.mutedAppsText(apps)
+                icon.name: "notifications-disabled-symbolic"
+                // One app: unmute it here. Several: the per-app list (the chip's click) says which is which.
+                closable: apps.length === 1
+                actionText: "Unmute"
+                onTriggered: page.unmuteApp(apps[0].name)
                 onClicked: applicationWindow().showTab(3)
             }
         }

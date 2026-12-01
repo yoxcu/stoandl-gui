@@ -203,7 +203,10 @@ control is the first row of Settings → Notifications. The per-app dialog has a
 Muted / Muted on weekdays / Muted at weekends, notification.default_mute's words), 30 min / 1 hr / Today
 (a duration to midnight), the vibrations with a custom-vibration editor (NotifSetVibePattern), and icon,
 colour and app-name rows on the page's OptionPicker that show the stored values. The Watch tab shows
-the same two states as `ActionChip`s ("Forwarding off [Turn on]", "Muted until 15:00 [Resume]"); its
+the same two states as `ActionChip`s ("Forwarding off [Turn on]", "Muted until 15:00 [Resume]"), plus the
+apps muted on their own (`StoandlClient.mutedApps`, read with the global mute by `refreshMutes()`: "NeoChat
+muted until 12:01 [Unmute]" for one, "Calendar and Matrix muted" / "3 apps muted" past that; the chip opens
+the Alerts tab); its
 pairing dialog says how to pair (Settings → Bluetooth on the watch), offers "Turn on Bluetooth Classic"
 (SetConfig + Restart, then opens again) before it searches while classic.discover is off, and Retry
 after a timeout; Re-pair (a disconnected watch's row, the watch details) asks first. Sync now runs the

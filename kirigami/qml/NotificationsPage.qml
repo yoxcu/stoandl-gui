@@ -95,7 +95,7 @@ Kirigami.ScrollablePage {
             page.refreshing = false;
             return;
         }
-        StoandlClient.refreshMuteAll();
+        StoandlClient.refreshMutes();
         StoandlClient.fetch(page, [["notifList"], ["notifListFilters"], ["getConfig"]], function (r) {
             if (JSON.stringify(r[0]) !== JSON.stringify(page.apps)) page.apps = r[0];
             if (JSON.stringify(r[1]) !== JSON.stringify(page.filters)) page.filters = r[1];

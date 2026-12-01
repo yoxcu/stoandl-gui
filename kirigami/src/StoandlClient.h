@@ -86,6 +86,10 @@ class StoandlClient : public QObject
     // 20 s watch tick) and when the app comes back to the front; drops to 0 by itself when the time comes,
     // checked against the wall clock (the daemon sends no signal for it).
     Q_PROPERTY(qint64 mutedUntil READ mutedUntil NOTIFY mutedUntilChanged)
+    // The apps muted on their own (NotifSetMute, the wrist's Mute action): notifList() rows that are muted
+    // (exempt ones left out), by name. Read with mutedUntil, on the same cadence, and after notifSetMute();
+    // [] while the daemon is down. A stray wrist Mute once hid NeoChat for a day: the Watch tab shows these.
+    Q_PROPERTY(QVariantList mutedApps READ mutedApps NOTIFY mutedAppsChanged)
     // A long operation this GUI follows that the daemon won't restart under: "pairing" (a Pair/Repair
     // window), "firmware" (a flash) or "language" (a language pack install); "" when none runs.
     Q_PROPERTY(QString busyOp READ busyOp NOTIFY busyOpChanged)
@@ -123,6 +127,7 @@ public:
     QStringList restartPending() const { return m_restartPending; }
     QString daemonVersion() const { return m_daemonVersion; }
     qint64 mutedUntil() const { return m_mutedUntil; }
+    QVariantList mutedApps() const { return m_mutedApps; }
     QString busyOp() const;
     QVariantMap readErrors() const { return m_readErrors; }
     static QString guiVersion();
@@ -305,9 +310,9 @@ public:
     // -> [{name,mute,muted,muteKind,mutedUntil,color,icon,vibe,lastNotified,appNamePlacement,imagesOff}]; muteKind is
     // never|always|weekdays|weekends|until (mutedUntil = epoch seconds it ends, for `until`).
     Q_INVOKABLE QVariantList notifList();
-    Q_INVOKABLE QVariantMap  notifSetMute(const QString &name, const QString &spec);   // NotifSetMute(s,s)
+    Q_INVOKABLE QVariantMap  notifSetMute(const QString &name, const QString &spec);   // NotifSetMute(s,s), then mutedApps
     Q_INVOKABLE QVariantMap  notifSetMuteAll(const QString &spec);                      // NotifSetMuteAll(s), then mutedUntil
-    Q_INVOKABLE void         refreshMuteAll();           // NotifMuteAllStatus() → mutedUntil (async)
+    Q_INVOKABLE void         refreshMutes();   // NotifMuteAllStatus() → mutedUntil, NotifList() → mutedApps (async)
     Q_INVOKABLE QVariantMap  notifSetStyle(const QString &name, const QString &color,
                                            const QString &icon, const QString &vibe);   // NotifSetStyle(s,s,s,s)
     // -> {vibes:[{text,value,pattern,custom}], icons:[{text,value}]}; cached for the daemon running now.
@@ -424,6 +429,7 @@ Q_SIGNALS:
     void restartPendingChanged();
     void daemonVersionChanged();
     void mutedUntilChanged();
+    void mutedAppsChanged();
     void busyOpChanged();
     void readErrorsChanged();
     void tasksChanged();
@@ -517,6 +523,7 @@ private:
     void         probeService();
     void         setInstanceUp(bool up);
     void         setMutedUntil(qint64 epochSeconds);
+    void         setMutedApps(const QVariantList &rows);   // keeps the muted ones (not exempt), by name
     // Emit busyOpChanged if a pair, firmware or language poll started or stopped.
     void         opPollsChanged();
 
@@ -596,6 +603,7 @@ private:
     QStringList m_restartPending;
     QString     m_daemonVersion;
     qint64      m_mutedUntil = 0;
+    QVariantList m_mutedApps;
     QTimer     *m_muteEndTimer = nullptr;   // re-checks mutedUntil against the clock until it passes
     QString     m_lastBusyOp;
     QVariantMap m_readErrors;
