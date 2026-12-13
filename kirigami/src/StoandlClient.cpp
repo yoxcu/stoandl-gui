@@ -267,7 +267,7 @@ StoandlClient::StoandlClient(QObject *parent)
         connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState st) {
             if (st != Qt::ApplicationActive)
                 return;
-            refreshMutes();
+            refreshMuteAll();
             if (!m_daemonUp && !m_instanceUp && !m_probeTimer->isActive()
                 && m_serviceState != QLatin1String("nosystemd"))
                 probeService();
@@ -2069,52 +2069,25 @@ QVariantList StoandlClient::notifList()
 
 QVariantMap StoandlClient::notifSetMute(const QString &name, const QString &spec)
 {
-    const QVariantMap r = statusMap(callStatus(QStringLiteral("NotifSetMute"), {name, spec}));
-    refreshMutes();
-    return r;
+    return statusMap(callStatus(QStringLiteral("NotifSetMute"), {name, spec}));
 }
 QVariantMap StoandlClient::notifSetMuteAll(const QString &spec)
 {
     const QVariantMap r = statusMap(callStatus(QStringLiteral("NotifSetMuteAll"), {spec}));
-    refreshMutes();
+    refreshMuteAll();
     return r;
 }
 
-void StoandlClient::refreshMutes()
+void StoandlClient::refreshMuteAll()
 {
-    if (!m_daemonUp) {
-        setMutedApps({});
+    if (!m_daemonUp)
         return setMutedUntil(0);
-    }
     readAsync(QStringLiteral("notifMuteAllStatus"), {}, nullptr, [this](const QVariant &v) {
         const QVariantMap m = v.toMap();
         // An older daemon (no such method) answers an error: nothing is muted that way there.
         if (m_daemonUp)
             setMutedUntil(m.value(QStringLiteral("until")).toLongLong());
     });
-    // A failed read keeps the last list (readErrors says so) rather than flash the chip away.
-    readAsync(QStringLiteral("notifList"), {}, nullptr, [this](const QVariant &v) {
-        if (m_daemonUp && !m_readErrors.contains(QStringLiteral("notifList")))
-            setMutedApps(v.toList());
-    });
-}
-
-void StoandlClient::setMutedApps(const QVariantList &rows)
-{
-    QVariantList muted;
-    for (const QVariant &v : rows) {
-        const QVariantMap m = v.toMap();
-        if (m.value(QStringLiteral("muted")).toBool() && m.value(QStringLiteral("muteKind")).toString() != QLatin1String("exempt"))
-            muted.append(m);
-    }
-    std::sort(muted.begin(), muted.end(), [](const QVariant &a, const QVariant &b) {
-        return a.toMap().value(QStringLiteral("name")).toString().compare(
-                   b.toMap().value(QStringLiteral("name")).toString(), Qt::CaseInsensitive) < 0;
-    });
-    if (muted != m_mutedApps) {
-        m_mutedApps = muted;
-        Q_EMIT mutedAppsChanged();
-    }
 }
 
 void StoandlClient::setMutedUntil(qint64 epochSeconds)
@@ -2493,7 +2466,7 @@ void StoandlClient::refreshWatches()
         if (pause != m_linkPause) { m_linkPause = pause; Q_EMIT linkPauseChanged(); }
         Q_EMIT watchesChanged(round->rows);
     };
-    refreshMutes();   // the Watch tab's "Muted until" chip, on the same cadence (no signal carries it)
+    refreshMuteAll();   // the Watch tab's "Muted until" chip, on the same cadence (no signal carries it)
     readAsync(QStringLiteral("bluetoothStatus"), {}, nullptr, [round, apply](const QVariant &v) { round->bt = v.toMap(); apply(); });
     readAsync(QStringLiteral("linkPause"), {}, nullptr, [round, apply](const QVariant &v) { round->pause = v.toMap(); apply(); });
     readAsync(QStringLiteral("listWatches"), {}, nullptr, [round, apply](const QVariant &v) { round->rows = v.toList(); apply(); });
@@ -2581,7 +2554,7 @@ void StoandlClient::setDaemonUp(bool up)
     }
     if (up) {
         refreshForwarding();
-        refreshMutes();
+        refreshMuteAll();
         callAsync(methodCall(QStringLiteral("Version"), {}), nullptr, [this](const QDBusMessage &reply) {
             const QString v = reply.type() == QDBusMessage::ErrorMessage || !m_daemonUp
                 ? QString() : reply.arguments().value(0).toString();
@@ -2592,7 +2565,6 @@ void StoandlClient::setDaemonUp(bool up)
         });
     } else {
         setMutedUntil(0);
-        setMutedApps({});
         if (!m_daemonVersion.isEmpty()) {
             m_daemonVersion.clear();
             Q_EMIT daemonVersionChanged();
