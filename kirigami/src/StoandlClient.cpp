@@ -1930,6 +1930,7 @@ QString hbGroupLabel(const QString &prefix)
         { QStringLiteral("pfs"),          QStringLiteral("Filesystem") },
         { QStringLiteral("phone"),        QStringLiteral("Phone") },
         { QStringLiteral("ppog"),         QStringLiteral("PPoG") },
+        { QStringLiteral("ram"),          QStringLiteral("RAM") },
         { QStringLiteral("settings"),     QStringLiteral("Settings") },
         { QStringLiteral("sifli"),        QStringLiteral("SiFli") },
         { QStringLiteral("speaker"),      QStringLiteral("Speaker") },

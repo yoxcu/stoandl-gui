@@ -1007,7 +1007,7 @@ class MockStoandl(dbus.service.Object):
             num("flash_spi_erase_bytes", 65536), num("ram_used_ms", 2400),
             num("ble_adv_short_intvl_time_ms", 0),
             num("ble_adv_long_intvl_time_ms", 0), num("ble_conn_itvl_min_time_ms", 60000),
-            num("ble_conn_itvl_mid_time_ms", 240000), num("ble_conn_itvl_max_time_ms", 3100000),
+            num("ble_conn_itvl_mid_time_ms", 3340000), num("ble_conn_itvl_max_time_ms", 0),
             num("ble_disconnect_conn_spvn_tmo_count", 3), num("ble_disconnect_rem_user_term_count", 1),
             num("ble_disconnect_conn_term_local_count", 0), num("ble_disconnect_lmp_ll_rsp_tmo_count", 0),
             num("ble_disconnect_conn_establishment_count", 0), num("ble_disconnect_other_count", 0),
