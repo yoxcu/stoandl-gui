@@ -255,11 +255,11 @@ def _fw_tuple(tag):
     return tuple(parts + [0] * (3 - len(parts)))
 
 MOCK_FW = os.environ.get("MOCK_FW", "v4.47.3")
-# WatchPrefText.MINUTE_OF_DAY: the night-backlight times weather sync can set.
+# WatchPrefText.SUN_TIMES: the night-backlight times weather sync can set.
 SUN_TIME_IDS = ("lightColorSunriseMinute", "lightColorSunsetMinute")
 MOCK_FW_T = _fw_tuple(MOCK_FW)
-# libpebble3's FW_AFTER_4_47: the prefs of PebbleOS main 6f2f323b2 (touch, theme, speaker, dark mode, …).
-FW_AFTER_4_47 = "4.48"
+# libpebble3's FW_4_48: the prefs PebbleOS v4.48.0 whitelists (touch, theme, speaker, dark mode, …).
+FW_4_48 = "4.48"
 # The vibe scores of v4.38.0 (VIBE_DEFs 15-20) and the wind units of v4.42.0: the fork's optionMinFirmware.
 VIBES_4_38 = ["Double Pulse Medium", "Pebble Morse", "Heartbeat", "Double Tap", "Wave", "Imperial"]
 VIBE_OPTION_FW = {v: "4.38" for v in VIBES_4_38}
@@ -527,22 +527,22 @@ class MockStoandl(dbus.service.Object):
             # MOCK_FW, the `needsfw` flag (the daemon's tooOldFor).
             {"id": "touchEnabled", "type": "bool", "current": "true", "default": "true",
              "allowed": "true|false", "flags": "", "name": "Touch",
-             "description": "Enable the touchscreen", "minFw": FW_AFTER_4_47},
+             "description": "Enable the touchscreen", "minFw": FW_4_48},
             {"id": "touchNavMenuEnabled", "type": "bool", "current": "true", "default": "true",
              "allowed": "true|false", "flags": "", "name": "Touch Navigation",
-             "description": "Navigate system menus by touch", "minFw": FW_AFTER_4_47},
+             "description": "Navigate system menus by touch", "minFw": FW_4_48},
             {"id": "legacyAppRenderMode", "type": "enum", "current": "Scaled (Nearest)", "default": "Scaled (Nearest)",
              "allowed": "Centered|Scaled (Nearest)|Scaled (Bilinear)", "flags": "", "name": "Legacy App Display",
-             "description": "", "minFw": FW_AFTER_4_47},
+             "description": "", "minFw": FW_4_48},
             # --- Theme ---
             {"id": "darkMode", "type": "enum", "current": "Off", "default": "Off",
              "allowed": "Off|On|Schedule", "flags": "", "name": "Dark Mode",
-             "description": "", "minFw": FW_AFTER_4_47},
+             "description": "", "minFw": FW_4_48},
             # ColorWatchPref lists as an enum (a pick from the watch's few accent colours).
             {"id": "themeHighlightColor", "type": "enum", "current": "Vivid Cerulean", "default": "Vivid Cerulean",
              "allowed": "Sunset Orange|Chrome Yellow|Yellow|Green|Cyan|Vivid Cerulean|Baby Blue Eyes|"
                         "Lavender Indigo|Shocking Pink (Crayola)|Brilliant Rose",
-             "flags": "", "name": "Accent Color", "description": "", "minFw": FW_AFTER_4_47},
+             "flags": "", "name": "Accent Color", "description": "", "minFw": FW_4_48},
             # --- Notifications ---
             {"id": "mask", "type": "enum", "current": "All On", "default": "All On",
              "allowed": "All On|Phone Calls|All Off", "flags": "", "name": "Notification Filter",
@@ -567,10 +567,10 @@ class MockStoandl(dbus.service.Object):
              "description": "How the Quick View peek is drawn on watchfaces that don't support it (supported watch models only)"},
             {"id": "notifGroupingRange", "type": "enum", "current": "Never", "default": "Never",
              "allowed": "Never|1 Day|1 Week|All", "flags": "", "name": "Group by Sender",
-             "description": "Group notifications from the same sender received within this time", "minFw": FW_AFTER_4_47},
+             "description": "Group notifications from the same sender received within this time", "minFw": FW_4_48},
             {"id": "notifStatusBarStyle", "type": "enum", "current": "Default", "default": "Default",
-             "allowed": "Default|Bold|Big & Bold", "flags": "", "name": "Notification Status Bar",
-             "description": "", "minFw": FW_AFTER_4_47},
+             "allowed": "Default|Bold|Big & Bold|Bigger & Bolder|Huge", "flags": "", "name": "Notification Status Bar",
+             "description": "Size of the clock at the top of a notification", "minFw": FW_4_48},
             # --- Quiet Time ---
             {"id": "dndManuallyEnabled", "type": "bool", "current": "false", "default": "false",
              "allowed": "true|false", "flags": "", "name": "Quiet Time - Manual",
@@ -586,7 +586,7 @@ class MockStoandl(dbus.service.Object):
              "description": "Enable touch backlight during Quiet Time"},
             {"id": "dndMuteSpeaker", "type": "bool", "current": "false", "default": "false",
              "allowed": "true|false", "flags": "", "name": "Quiet Time - Mute Speaker",
-             "description": "Mute the speaker during Quiet Time", "minFw": FW_AFTER_4_47},
+             "description": "Mute the speaker during Quiet Time", "minFw": FW_4_48},
             {"id": "dndShowNotifications", "type": "enum", "current": "Show", "default": "Show",
              "allowed": "Hide|Show", "flags": "", "name": "Quiet Time - Show Notifications",
              "description": ""},
@@ -602,15 +602,15 @@ class MockStoandl(dbus.service.Object):
              "flags": "", "name": "Vibration - Notifications", "description": ""},
             {"id": "vibeScoreHourly", "type": "enum", "current": "Disabled", "default": "Disabled",
              "allowed": VIBES_NOTIF, "optionFw": VIBE_OPTION_FW, "flags": "", "name": "Vibration - Hourly Notice",
-             "description": "", "minFw": FW_AFTER_4_47},
+             "description": "", "minFw": FW_4_48},
             {"id": "vibeScoreOnDisconnect", "type": "enum", "current": "Disabled", "default": "Disabled",
              "allowed": VIBES_NOTIF, "optionFw": VIBE_OPTION_FW, "flags": "", "name": "Vibration - On Disconnect",
-             "description": "", "minFw": FW_AFTER_4_47},
+             "description": "", "minFw": FW_4_48},
             # --- Speaker ---
             {"id": "speakerMuted", "type": "bool", "current": "false", "default": "false",
-             "allowed": "true|false", "flags": "", "name": "Mute Speaker", "description": "", "minFw": FW_AFTER_4_47},
+             "allowed": "true|false", "flags": "", "name": "Mute Speaker", "description": "", "minFw": FW_4_48},
             {"id": "speakerVolume", "type": "number", "current": "100 %", "default": "100 %",
-             "allowed": "0..100 %", "flags": "", "name": "Speaker Volume", "description": "", "minFw": FW_AFTER_4_47},
+             "allowed": "0..100 %", "flags": "", "name": "Speaker Volume", "description": "", "minFw": FW_4_48},
             # --- Music ---
             {"id": "musicShowVolumeControls", "type": "bool", "current": "true", "default": "true",
              "allowed": "true|false", "flags": "", "name": "Show Volume Controls",
@@ -640,11 +640,10 @@ class MockStoandl(dbus.service.Object):
             # --- Health ---
             {"id": "activityInsightsStyle", "type": "enum", "current": "Standard", "default": "Standard",
              "allowed": "Standard|Playful", "flags": "", "name": "Insights Style",
-             "description": "Wording of sleep insights for nights outside 7 to 9 hours", "minFw": FW_AFTER_4_47},
-            # A number row until the daemon lists minute-of-day prefs as `time` for it too (20:30 = 1230).
-            {"id": "activitySummaryMinute", "type": "number", "current": "1230", "default": "1230",
-             "allowed": "0..1439", "flags": "", "name": "Daily Activity Summary Time",
-             "description": "When the watch adds the day's activity summary to the timeline", "minFw": FW_AFTER_4_47},
+             "description": "Wording of sleep insights for nights outside 7 to 9 hours", "minFw": FW_4_48},
+            {"id": "activitySummaryMinute", "type": "time", "current": "20:30", "default": "20:30",
+             "allowed": "HH:MM", "flags": "", "name": "Daily Activity Summary Time",
+             "description": "When the watch adds the day's activity summary to the timeline", "minFw": FW_4_48},
             # --- Quiet Time hours (schedule), last like the daemon's enumeratePrefs() order ---
             {"id": "dndWeekdaySchedule", "type": "schedule", "current": "00:00-06:00",
              "default": "00:00-06:00", "allowed": "HH:MM-HH:MM", "flags": "",
@@ -655,7 +654,7 @@ class MockStoandl(dbus.service.Object):
             # Listed after themeHighlightColor; the GUI moves it under darkMode, the row its requires names.
             {"id": "darkModeSchedule", "type": "schedule", "current": "19:00-07:00",
              "default": "19:00-07:00", "allowed": "HH:MM-HH:MM", "flags": "",
-             "name": "Dark Mode - Schedule", "description": "", "minFw": FW_AFTER_4_47},
+             "name": "Dark Mode - Schedule", "description": "", "minFw": FW_4_48},
             # --- Quiet Time schedule slots (PebbleOS 4.42, the fork's QuietTimeSlotWatchPref), last like
             # libpebble3's enumeratePrefs(). From 4.42 they replace the four dndWeek* rows (`retiredFw`).
             *({"id": f"qtSchedule{i}", "type": "quietslot", "current": cur, "default": "none",
