@@ -48,6 +48,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.5.1" date="2026-12-15">
+      <description>
+        <p>Packaging only: the postmarketOS package builds again on GitHub's current runners.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-15">
       <description>
         <p>PebbleOS 4.48 settings, Dark Mode following the desktop, the Header / banner card preview, Blood oxygen and workouts on the Health tab, hidden watchapps, calendar pin icons and colours, the Send Text favourites, font packs, data usage and plugin actions, automatic firmware installs, the drain per watchface and Quiet Time schedules.</p>
