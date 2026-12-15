@@ -275,6 +275,8 @@ PREF_BOARDS = {
     "lightTouch": _TOUCH_BOARDS, "dndTouchBacklight": _TOUCH_BOARDS,
     "lightDynamicMode": {"aplite", "basalt", "chalk", "diorite", "emery", "gabbro"},
     "themeHighlightColor": {"basalt", "chalk", "emery", "gabbro"},
+    # TIMELINE_PEEK_WATCHFACE_FIT_SUPPORTED: app scaling on the emery platform only.
+    "timelineQuickViewWatchfaceFit": {"emery"},
 }
 # Several language packs on the watch (SupportsMultipleLanguagePacks, PebbleOS 4.42): MOCK_LANG=multi|single,
 # multi by default from MOCK_FW 4.42. libpebble3's MAX_LANGUAGE_PACKS.
@@ -498,7 +500,8 @@ class MockStoandl(dbus.service.Object):
             {"id": "lightDynamicMode", "type": "enum", "current": "Standard", "default": "Standard",
              "allowed": "Off|Bright|Standard|Dim", "flags": "", "name": "Dynamic Backlight",
              "description": "Automatically adjust backlight brightness to match your environment (using light sensor). Dimmer modes stay dimmer in bright light."},
-            {"id": "lightIntensity", "type": "enum", "current": "Medium", "default": "Medium",
+            # High: a Time 2 on the Standard preset (its brightness is the board's, 50 %; Medium is libpebble3's default).
+            {"id": "lightIntensity", "type": "enum", "current": "High", "default": "Medium",
              "allowed": "Low|Medium|High|Blinding", "flags": "", "name": "Backlight Intensity",
              "description": "Maximum backlight brightness when on"},
             {"id": "lightTimeoutMs", "type": "number", "current": "3000 ms", "default": "3000 ms",
@@ -1811,8 +1814,26 @@ class MockStoandl(dbus.service.Object):
         note = f"Needs PebbleOS {p['minFw']} or later."
         return note if not d else (d if d.rstrip()[-1] in ".!?" else d.rstrip() + ".") + " " + note
 
+    def _shown_preset(self):
+        """WatchPrefsControl.shownPreset(): the stored lightPreset while the backlight is on and the keys it bundles
+        hold its settings (the firmware's s_backlight_preset_settings; Standard's brightness is 25 % on gabbro, else
+        50 %), else Advanced. A key MOCK_BOARD has no use for isn't compared."""
+        rows = {p["id"]: p for p in self.prefs}
+        stored = rows["lightPreset"]["current"]
+        if stored == "Advanced" or rows["lightEnabled"]["current"] == "false":
+            return "Advanced"
+        table = {
+            "Max Brightness": {"lightDynamicMode": "Off", "lightIntensity": "Blinding", "lightTimeoutMs": "5000 ms"},
+            "Standard": {"lightDynamicMode": "Standard", "lightIntensity": "Medium" if MOCK_BOARD == "gabbro" else "High",
+                         "lightTimeoutMs": "3000 ms"},
+            "Battery Saver": {"lightDynamicMode": "Dim", "lightIntensity": "Medium", "lightTimeoutMs": "3000 ms"},
+        }.get(stored, {}) | {"lightAmbientSensorEnabled": "true", "lightMotion": "true", "lightTouch": "Double Tap"}
+        drifted = any(i in rows and not self._off_board(rows[i]) and rows[i]["current"] != v for i, v in table.items())
+        return "Advanced" if drifted else stored
+
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def ListWatchPrefs(self):
+        # lightPreset's current is the preset the watch shows (_shown_preset), so the rows it gates unlock as there.
         # 11 columns; in the daemon's display order (watch-pref-text.tsv's: by section, then as WatchPrefText lists
         # them; an id it doesn't list in "Other"). flags: debug, needsfw, and the host owner's fromweather (the two
         # night-backlight times) or fromdesktop (darkMode while appearance.follow_desktop is on).
@@ -1821,7 +1842,8 @@ class MockStoandl(dbus.service.Object):
         rows = sorted((p for p in self.prefs if not self._retired(p) and not self._off_board(p)),
                       key=lambda p: (WATCH_PREF_SECTIONS.index(self._watch_pref_text(p)[0]),
                                      WATCH_PREF_ORDER.get(p["id"], len(WATCH_PREF_ORDER))))
-        return [rec(p["id"], p["type"], p["current"], p["default"], self._offered(p),
+        return [rec(p["id"], p["type"], self._shown_preset() if p["id"] == "lightPreset" else p["current"],
+                    p["default"], self._offered(p),
                     ",".join(f for f in (p["flags"], "needsfw" if self._too_old(p.get("minFw")) else "",
                                          "fromweather" if sun and p["id"] in SUN_TIME_IDS else "",
                                          "fromdesktop" if desktop and p["id"] == "darkMode" else "") if f),
