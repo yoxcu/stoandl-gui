@@ -113,6 +113,10 @@ front-end used to ship alongside; it was retired on 2026-10-15.)
   (a `none` is re-asked after a minute: the daemon can fetch a `.pbw` after the LockerChanged that
   listed it). The Apps page builds rows only for the segment shown and keeps them when `appsChanged`
   carries an unchanged list.
+- **Watch launcher.** A third-party watchapp's row has an eye button opening `launcherSheet`, one "Show in
+  watch launcher" switch (`SetAppHidden`, the row's `hidden` flag, a dimmed `hidden` chip); it is off until the
+  app is `synced`, as in upstream's app, though the daemon would store it. The daemon refuses system apps and
+  watchfaces, so the button isn't offered there. Its `LockerChanged` re-reads the list, which moves the switch.
 
 ## Navigation — 5 tabs (current)
 **Watch · Health · Apps · Notifications · Settings** in `Kirigami.NavigationTabBar` (KDE HIG: ≤5
@@ -357,7 +361,9 @@ Name (kind: sources; actions) · …`, the mock's mirroring the daemon's built-i
 (`stoandl-smoke: preferred plugins weather/location=Automatic of Weather | Met Weather`) and, mock only, picks the
 second weather plugin in their picker, logs the stored `plugins.preferred` and PluginList's `preferredFor`, and
 sets Automatic again (`stoandl-smoke: preferred picker|weather/location -> …|back to …`), opens and cancels a confirm, starts
-a sideload task (mock only), crashes and restarts an extension (mock only, its last stderr line), opens an extension's settings form and logs its fields
+a sideload task (mock only), opens the watch launcher sheet of an app not on the watch (`stoandl-smoke: launcher <title>
+shown=true enabled=false`) and, mock only, hides a synced watchapp and shows it again (`launcher <title> hidden=true
+switch=false`, then `back hidden=false switch=true`), crashes and restarts an extension (mock only, its last stderr line), opens an extension's settings form and logs its fields
 (`[desc]`/`[help]`) and the values Save would send, then opens it again (`reopened same=true`: the rows
 are built against the stored values, not the previous open's), the permission request banners (`stoandl-smoke: perm
 banners …`) and one app's permission dialog rows (`stoandl-smoke: perms key=status, …`), its network and plugin-action

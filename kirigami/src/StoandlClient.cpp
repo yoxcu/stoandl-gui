@@ -560,7 +560,7 @@ namespace {
 QVariant appRows(const QVariantList &records)
 {
     // Record: uuid \t type \t order \t flags \t title \t developer \t version
-    // flags is a comma-joined subset of {active, sideloaded, config, system}.
+    // flags is a comma-joined subset of {active, sideloaded, config, system, synced, hidden}.
     QVariantList rows;
     for (const QVariant &v : records) {
         const QStringList f = v.toStringList();
@@ -581,6 +581,7 @@ QVariant appRows(const QVariantList &records)
         m[QStringLiteral("config")]     = flags.contains(QStringLiteral("config"));
         m[QStringLiteral("sideloaded")] = flags.contains(QStringLiteral("sideloaded"));
         m[QStringLiteral("synced")]     = flags.contains(QStringLiteral("synced")); // HOOK #4
+        m[QStringLiteral("hidden")]     = flags.contains(QStringLiteral("hidden")); // left out of the watch launcher
         m[QStringLiteral("isFace")]     = (type == QStringLiteral("watchface"));
         rows.append(m);
     }
@@ -633,6 +634,7 @@ QString StoandlClient::appIcon(const QString &uuid)
 
 QVariantMap StoandlClient::removeApp(const QString &id) { return statusMap(callStatus(QStringLiteral("RemoveApp"), {id})); }
 QVariantMap StoandlClient::setAppOrder(const QString &id, int order) { return statusMap(callStatus(QStringLiteral("SetAppOrder"), {id, order})); }
+QVariantMap StoandlClient::setAppHidden(const QString &id, bool hidden) { return statusMap(callStatus(QStringLiteral("SetAppHidden"), {id, hidden})); }
 QVariantMap StoandlClient::restoreSystemAppOrder() { return statusMap(callStatus(QStringLiteral("RestoreSystemAppOrder"))); }
 
 QVariantMap StoandlClient::sideloadApp(const QUrl &fileUrl)

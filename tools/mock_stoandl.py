@@ -321,7 +321,7 @@ class MockStoandl(dbus.service.Object):
         self.link_pause = [p for p in os.environ.get("MOCK_LINK_PAUSE", "").split(",") if p]
         # Pairing op state: None when idle, else a dict tracking poll count.
         self.pairing = None
-        # Locker contents (apps + faces). flags ⊆ {active,sideloaded,config,system,synced}.
+        # Locker contents (apps + faces). flags ⊆ {active,sideloaded,config,system,synced,hidden}.
         # HOOK #4: `synced` is now surfaced in the flags set.
         self.apps = [
             {"uuid": "8f3c8985", "type": "watchface", "order": 0,
@@ -1380,6 +1380,29 @@ class MockStoandl(dbus.service.Object):
         app["order"] = order
         self.LockerChanged()
         return f"ok:reordered {app['title']}"
+
+    @dbus.service.method(IFACE, in_signature="sb", out_signature="s")
+    def SetAppHidden(self, query, hidden):
+        # Like the daemon: third-party watchapps only; `hidden` in the flags; a change emits LockerChanged.
+        app = self._resolve_app(query)
+        if app is None:
+            return f"notfound:No app matching '{query}'"
+        if app == "ambiguous":
+            return f"ambiguous:'{query}' matches several apps"
+        if "system" in app["flags"]:
+            return f"error:{app['title']} is a system app: the watch keeps it in its launcher"
+        if app["type"] != "watchapp":
+            return f"error:{app['title']} is a watchface: only watchapps can be hidden from the watch launcher"
+        where = "hidden from" if hidden else "shown in"
+        if ("hidden" in app["flags"]) == bool(hidden):
+            return f"ok:{app['title']} is already {where} the watch launcher"
+        if hidden:
+            app["flags"].append("hidden")
+        else:
+            app["flags"].remove("hidden")
+        self.LockerChanged()
+        note = "" if "synced" in app["flags"] else " (it isn't on the watch yet: stored, applied once it syncs)"
+        return f"ok:{app['title']} is {where} the watch launcher{note}"
 
     @dbus.service.method(IFACE, in_signature="", out_signature="s")
     def RestoreSystemAppOrder(self):

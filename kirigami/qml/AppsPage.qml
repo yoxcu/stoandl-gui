@@ -241,7 +241,7 @@ Kirigami.ScrollablePage {
     // Re-fetch on show + after every mutation the daemon doesn't announce with LockerChanged.
     Component.onCompleted: page.reload()
 
-    // Read-only (it also runs against a real daemon): an extension's settings form (its fields' subtitles,
+    // Read-only (it also runs against a real daemon): the watch launcher sheet, an extension's settings form (its fields' subtitles,
     // help and the values Save would send, then opened again: the rows are rebuilt against the stored
     // values, not the previous open's), the request banners, then one app's permission dialog. Each step
     // waits until the last one's rows are built: a dialog closed while its footer still incubates warns.
@@ -270,6 +270,9 @@ Kirigami.ScrollablePage {
         // A sideload is a watch task (Main.qml reports it); only the mock takes a file that isn't there.
         if (StoandlClient.daemonVersion.indexOf("mock") === 0)
             console.log("stoandl-smoke: sideload start " + StoandlClient.sideloadApp("file:///nonexistent/smoke.pbw").kind);
+        page.smokeLauncher(page.smokeExtConfig);
+    }
+    function smokeExtConfig() {
         var ext = page.extensions.find(function (e) { return e.config === "schema" && e.installed; });
         if (!ext) return page.smokePerms();
         var win = applicationWindow();
@@ -291,6 +294,41 @@ Kirigami.ScrollablePage {
             });
         });
     }
+    // The launcher sheet: an app not on the watch can't be hidden; one that is (mock only) is hidden, its row
+    // flagged, and shown again. Then [next], so no other dialog opens meanwhile.
+    function smokeLauncher(next) {
+        var win = applicationWindow();
+        var watchapps = page.others.filter(function (a) { return a.type === "watchapp" && !a.system; });
+        var notSynced = watchapps.find(function (a) { return !a.synced; });
+        var app = watchapps.find(function (a) { return a.synced && !a.hidden; });
+        function hideAndShow() {
+            if (!app || StoandlClient.daemonVersion.indexOf("mock") !== 0) return next();
+            launcherSheet.openFor(app);
+            shownSwitch.toggle();
+            launcherSheet.setShown(shownSwitch.checked);
+            win.smokeWhenIdle(function () {
+                var row = page.apps.find(function (a) { return a.uuid === app.uuid; }) || {};
+                console.log("stoandl-smoke: launcher " + app.title + " hidden=" + row.hidden + " switch=" + shownSwitch.checked);
+                launcherSheet.setShown(true);
+                win.smokeWhenIdle(function () {
+                    var back = page.apps.find(function (a) { return a.uuid === app.uuid; }) || {};
+                    console.log("stoandl-smoke: launcher " + app.title + " back hidden=" + back.hidden
+                                + " switch=" + shownSwitch.checked);
+                    launcherSheet.close();
+                    win.smokeWhenIdle(next);
+                });
+            });
+        }
+        if (!notSynced) return hideAndShow();
+        launcherSheet.openFor(notSynced);
+        win.smokeWhenIdle(function () {
+            console.log("stoandl-smoke: launcher " + notSynced.title + " shown=" + shownSwitch.checked
+                        + " enabled=" + shownSwitch.enabled);
+            launcherSheet.close();
+            win.smokeWhenIdle(hideAndShow);
+        });
+    }
+
     // An extension that crashed (the mock's ExtCrash hook): its last stderr line, and Restart.
     function smokeCrash() {
         var ext = page.extensions.find(function (e) { return e.running && e.enabled; });
@@ -494,6 +532,11 @@ Kirigami.ScrollablePage {
                 label: "active"
                 tint: Kirigami.Theme.positiveTextColor
             }
+            // A watchapp left out of the watch's launcher (dimmed: it is still installed).
+            StatusChip {
+                visible: row.appData.hidden === true
+                label: "hidden"
+            }
 
             // The app's permissions (plugins on, or while it has a request waiting), badged while one waits.
             QQC2.ToolButton {
@@ -523,6 +566,16 @@ Kirigami.ScrollablePage {
                 QQC2.ToolTip.text: "Settings"
                 QQC2.ToolTip.visible: hovered
                 onClicked: page.doConfig(row.appData) // consumes click -> no row launch
+            }
+
+            // Whether the watch's launcher lists it (third-party watchapps only).
+            QQC2.ToolButton {
+                visible: row.appData.type === "watchapp" && row.appData.system !== true
+                icon.name: row.appData.hidden === true ? "view-hidden-symbolic" : "view-visible-symbolic"
+                display: QQC2.AbstractButton.IconOnly
+                QQC2.ToolTip.text: "Watch launcher"
+                QQC2.ToolTip.visible: hovered
+                onClicked: launcherSheet.openFor(row.appData)
             }
 
             // Remove from locker (system apps can't be removed).
@@ -891,6 +944,58 @@ Kirigami.ScrollablePage {
         id: preferredKey
         key: "plugins.preferred"
         onValueChanged: if (page.visible) StoandlClient.refreshPlugins()
+    }
+
+    // --- watch launcher (third-party watchapps) ------------------------------
+    // SetAppHidden: whether the watch lists the app in its launcher. Only once it is on the watch, as upstream's
+    // own UI (the daemon would store it for later). LockerChanged re-reads the list, which moves the switch.
+    Kirigami.Dialog {
+        id: launcherSheet
+        property var appData: ({})
+        title: appData.title || ""
+        preferredWidth: applicationWindow().dialogWidth(24)
+        standardButtons: QQC2.Dialog.Close
+        showCloseButton: true
+
+        function openFor(app) {
+            appData = app;
+            shownSwitch.checked = app.hidden !== true;
+            open();
+        }
+        function setShown(shown) {
+            var r = StoandlClient.setAppHidden(appData.uuid, !shown);
+            if (!r.ok) {
+                page.toast("Couldn't change the launcher: " + (r.tail || r.kind));
+                shownSwitch.checked = appData.hidden !== true;
+            }
+        }
+
+        Connections {
+            target: StoandlClient
+            enabled: launcherSheet.visible
+            function onAppsChanged(rows) {
+                var app = rows.find(function (a) { return a.uuid === launcherSheet.appData.uuid; });
+                if (!app) return launcherSheet.close();
+                launcherSheet.appData = app;
+                shownSwitch.checked = app.hidden !== true;
+            }
+        }
+
+        ColumnLayout {
+            spacing: 0
+            Layout.preferredWidth: applicationWindow().dialogWidth(24)
+            FormCard.FormSwitchDelegate {
+                id: shownSwitch
+                Layout.fillWidth: true
+                text: "Show in watch launcher"
+                enabled: launcherSheet.appData.synced === true
+                description: launcherSheet.appData.synced === true
+                    ? "A hidden app also leaves Quick Launch's picker and Settings → Background App. It stays "
+                      + "installed and still opens from this list."
+                    : "It isn't on the watch yet: once it syncs, it can be hidden."
+                onToggled: launcherSheet.setShown(checked)
+            }
+        }
     }
 
     // --- remove app/face confirmation --------------------------------------

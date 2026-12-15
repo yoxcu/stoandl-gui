@@ -198,6 +198,7 @@ public:
     Q_INVOKABLE QString      appIcon(const QString &uuid);
     Q_INVOKABLE QVariantMap  removeApp(const QString &id);   // RemoveApp(s) (system refused daemon-side)
     Q_INVOKABLE QVariantMap  setAppOrder(const QString &id, int order);  // SetAppOrder(s,i)
+    Q_INVOKABLE QVariantMap  setAppHidden(const QString &id, bool hidden);  // SetAppHidden(s,b): watchapps only
     Q_INVOKABLE QVariantMap  restoreSystemAppOrder();                    // RestoreSystemAppOrder()
     // SideloadApp(absolute daemon-side path), a watch task: taskFinished("sideload", {kind, tail}).
     Q_INVOKABLE QVariantMap  sideloadApp(const QUrl &fileUrl);
