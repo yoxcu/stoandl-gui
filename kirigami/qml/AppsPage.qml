@@ -947,8 +947,9 @@ Kirigami.ScrollablePage {
     }
 
     // --- watch launcher (third-party watchapps) ------------------------------
-    // SetAppHidden: whether the watch lists the app in its launcher. Only once it is on the watch, as upstream's
-    // own UI (the daemon would store it for later). LockerChanged re-reads the list, which moves the switch.
+    // SetAppHidden: whether the watch lists the app in its launcher. Hidden only once it is on the watch, as
+    // upstream's own UI, but a stored hide (the CLI, or an app gone past the sync limit) can always be undone: the
+    // daemon keeps it for an app not synced. LockerChanged re-reads the list, which moves the switch.
     Kirigami.Dialog {
         id: launcherSheet
         property var appData: ({})
@@ -988,11 +989,13 @@ Kirigami.ScrollablePage {
                 id: shownSwitch
                 Layout.fillWidth: true
                 text: "Show in watch launcher"
-                enabled: launcherSheet.appData.synced === true
+                enabled: launcherSheet.appData.synced === true || launcherSheet.appData.hidden === true
                 description: launcherSheet.appData.synced === true
                     ? "A hidden app also leaves Quick Launch's picker and Settings → Background App. It stays "
                       + "installed and still opens from this list."
-                    : "It isn't on the watch yet: once it syncs, it can be hidden."
+                    : launcherSheet.appData.hidden === true
+                        ? "Hidden: applied once it is on the watch. Turn this on to show it again."
+                        : "It isn't on the watch yet: once it syncs, it can be hidden."
                 onToggled: launcherSheet.setShown(checked)
             }
         }
