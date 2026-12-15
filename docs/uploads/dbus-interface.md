@@ -172,10 +172,11 @@ service over D-Bus (services are enabled by config + daemon restart; see gaps).
 |---|---|---|---|
 | `ListLanguages` | `() → as` | Catalog packs for the watch's board, one record each (see below). | `language list` (also bare `language`; soft — falls back to the offline bundled catalog) |
 | `InstallLanguage` | `(s) → s` | Auto-pick (locale/name/id; blank = system locale), download and install. `ok:<displayName>` once started; `notfound:`/`disabled:`/`notready:`/`error:`. Poll `LanguageStatus`. | `language install <locale\|name\|id>` |
-| `SideloadLanguage` | `(s) → s` | Install a local `.pbl` (absolute daemon-side path), async. Poll `LanguageStatus`. | `language sideload <file.pbl>` (alias `add`) |
+| `AddLanguage` | `(s) → s` | `InstallLanguage` without switching: the pack goes into a free slot, the watch's language stays. `unavailable:` on firmware that holds one pack. Poll `LanguageStatus` (`done:<name> added (…)`). | `language add <locale\|name\|id>` |
+| `SideloadLanguage` | `(s) → s` | Install a local `.pbl` (absolute daemon-side path), async. Poll `LanguageStatus`. | `language sideload <file.pbl>` |
 | `LanguageStatus` | `() → s` | Install state: `idle:` / `downloading:<name>` / `installing:<percent>` / `done:<name>` / `failed:<reason>` / `notready:`. | `language status` (also polled during install/sideload) |
 
-`ListLanguages` record: `id \t isoLocal \t displayName \t installed(yes\|no) \t source(rebble\|github)`.
+`ListLanguages` record: `id \t isoLocal \t displayName \t installed(yes\|no) \t source(rebble\|github\|pebbleos) \t slot \t kind(translation\|fonts)` (`fonts`: an English font pack, which several-pack firmware adds without switching).
 
 ### Diagnostics (`stoandl screenshot`/`logs`/`support`)
 
@@ -234,7 +235,7 @@ ack — `ok:` means "queued", not "done".
 | `ListApps` | `uuid` · `type` · `order` · `flags`(⊆ active,sideloaded,config,system) · `title` · `developer` |
 | `ListWatchPrefs` | `id` · `type` · `current` · `default` · `allowed` · `flags` · `name` · `description` |
 | `ListCalendars` | `id` · `name` · `enabled`/`disabled` · `accountId` · `icon` |
-| `ListLanguages` | `id` · `isoLocal` · `displayName` · `installed`(yes/no) · `source`(rebble/github) |
+| `ListLanguages` | `id` · `isoLocal` · `displayName` · `installed`(yes/no) · `source`(rebble/github/pebbleos) · `slot` · `kind`(translation/fonts) |
 | `NotifList` | `name` · `muteLabel` · `color` · `icon` · `vibe` · `lastNotifiedEpochSeconds` |
 | `ExtList` | `name` · `installed`/`missing` · `enabled`/`disabled` · `running`/`stopped` |
 

@@ -1168,9 +1168,11 @@ void StoandlClient::emitFirmwareStatus(const QString &phase, int percent, const 
 namespace {
 QVariant languageRows(const QVariantList &records)
 {
-    // Record: id \t isoLocal \t displayName \t installed(yes|no) \t source(rebble|github|pebbleos) \t slot
-    // (the slot holding a translation in the row's locale on several-pack firmware, else empty: slot -1). The
-    // daemon matches the locales, so the GUI needs no rule of its own (`bg` is `bg_BG`).
+    // Record: id \t isoLocal \t displayName \t installed(yes|no) \t source(rebble|github|pebbleos) \t slot \t
+    // kind(translation|fonts) (slot: the slot holding the row's locale on several-pack firmware, a translation or
+    // a font pack the daemon added, else empty: slot -1; fonts: an English font pack, which the daemon adds
+    // without switching the watch's language). The daemon matches the locales, so the GUI needs no rule of its
+    // own (`bg` is `bg_BG`).
     QVariantList rows;
     for (const QVariant &v : records) {
         const QStringList f = v.toStringList();
@@ -1183,6 +1185,7 @@ QVariant languageRows(const QVariantList &records)
         bool hasSlot = false;
         const int slot = f.value(5).toInt(&hasSlot);
         m[QStringLiteral("slot")]        = hasSlot ? slot : -1;
+        m[QStringLiteral("kind")]        = f.value(6, QStringLiteral("translation"));
         rows.append(m);
     }
     return rows;

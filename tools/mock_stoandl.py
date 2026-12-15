@@ -687,6 +687,8 @@ class MockStoandl(dbus.service.Object):
             {"id": "57be3f45287571001a4c5827", "iso": "es_ES", "name": "Español (Spanish) v34", "installed": False, "source": "rebble"},
             {"id": "kuro-japanese-regular-v5", "iso": "ja_JP", "name": "日本語 (Japanese) v5",    "installed": False, "source": "github"},
             {"id": "pebbleos:uk_UA",           "iso": "uk_UA", "name": "Українська (Ukrainian) v1", "installed": False, "source": "pebbleos"},
+            {"id": "pebbleos:en_TW",           "iso": "en_TW", "name": "English + 繁體通知 (English + Traditional Chinese notifications) v4",
+             "installed": False, "source": "pebbleos"},
         ]
         # LanguagePacks' slots on several-pack firmware (MOCK_LANG=multi): all four in use, so a fifth install
         # is refused; slot 2 holds fonts only.
@@ -2628,9 +2630,17 @@ class MockStoandl(dbus.service.Object):
             return cls.LOCALE_RENAMES.get(n, n)
         return canonical(a) == canonical(b)
 
+    @classmethod
+    def _font_pack(cls, locale):
+        """isEnglishFontPack: any en_ locale but en_US (characters for another script, no translation)."""
+        n = locale.replace("-", "_").lower()
+        return n.startswith("en_") and n != "en_us"
+
     def _lang_slot(self, L):
-        """ListLanguages' slot column: the translation slot in the row's locale, the active one of two."""
-        same = [p for p in self.lang_packs if p["kind"] == "translation" and self._same_locale(p["locale"], L["iso"])]
+        """ListLanguages' slot column: the slot holding the row's locale (a translation, or a font pack the
+        daemon added and recorded), the active one of two."""
+        same = [p for p in self.lang_packs
+                if p["kind"] in ("translation", "fonts") and p["locale"] and self._same_locale(p["locale"], L["iso"])]
         same.sort(key=lambda p: not p["active"])
         return str(same[0]["slot"]) if same and self.lang is None else ""
 
@@ -2642,10 +2652,22 @@ class MockStoandl(dbus.service.Object):
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def ListLanguages(self):
         return [rec(L["id"], L["iso"], L["name"],
-                    "yes" if self._lang_installed(L) else "no", L["source"], self._lang_slot(L)) for L in self._catalog()]
+                    "yes" if self._lang_installed(L) else "no", L["source"], self._lang_slot(L),
+                    "fonts" if self._font_pack(L["iso"]) else "translation") for L in self._catalog()]
 
     @dbus.service.method(IFACE, in_signature="s", out_signature="s")
     def InstallLanguage(self, query):
+        return self._install_language(query, add=False)
+
+    @dbus.service.method(IFACE, in_signature="s", out_signature="s")
+    def AddLanguage(self, query):
+        """InstallLanguage without switching; one-pack firmware has nothing to add beside its pack."""
+        if MOCK_LANG != "multi":
+            return ("unavailable:This watch's firmware holds one language pack, which an install replaces and switches "
+                    "to ('stoandl language install'); adding one beside it needs PebbleOS 4.42 or later")
+        return self._install_language(query, add=True)
+
+    def _install_language(self, query, add):
         if self.lang is not None:
             return f"busy:The watch is installing {self.lang['name']}; wait for it to finish ('stoandl language status')"
         L = self._resolve_lang(query)
@@ -2656,12 +2678,14 @@ class MockStoandl(dbus.service.Object):
             if len(self.lang_packs) >= MAX_LANGUAGE_PACKS:
                 return (f"error:All {MAX_LANGUAGE_PACKS} language-pack slots on the watch are in use; remove one first "
                         "('stoandl language installed', then 'stoandl language remove <slot>')")
-            same = next((p for p in self.lang_packs
-                         if p["kind"] == "translation" and self._same_locale(p["locale"], L["iso"])), None)
+            same = next((p for p in self.lang_packs if p["kind"] in ("translation", "fonts") and p["locale"]
+                         and self._same_locale(p["locale"], L["iso"])), None)
             if same:
                 return (f"error:{same['name']} ({same['locale']}) is already on the watch, in slot {same['slot']}; "
                         f"to replace it, remove it first ('stoandl language remove {same['slot']}')")
-        self._start_lang_push(L["name"], L)
+        # A font pack (and an AddLanguage) goes in beside the watch's language on several-pack firmware.
+        activate = not (MOCK_LANG == "multi" and (add or self._font_pack(L["iso"])))
+        self._start_lang_push(L["name"], L, activate)
         return f"ok:{L['name']}"
 
     # The packs on several-pack firmware (LanguageControl.packs/use/remove), with the daemon's texts.
@@ -3356,26 +3380,37 @@ class MockStoandl(dbus.service.Object):
         else:
             name = self.lang["name"]
             target = self.lang.get("target")
+            activate = self.lang.get("activate", True)
+            fonts = bool(target) and self._font_pack(target["iso"])
             if MOCK_LANG == "multi":
-                # Added to the first free slot and switched to (a sideload's locale isn't known: xx_XX).
+                # Added to the first free slot, switched to unless added beside the language (a sideload's
+                # locale isn't known: xx_XX).
                 used = {p["slot"] for p in self.lang_packs}
                 slot = next(i for i in range(MAX_LANGUAGE_PACKS) if i not in used)
-                for p in self.lang_packs:
-                    p["active"] = False
+                if activate:
+                    for p in self.lang_packs:
+                        p["active"] = False
                 self.lang_packs.append({"slot": slot, "locale": target["iso"] if target else "xx_XX",
-                                        "name": name.split(" (")[0], "version": 1, "active": True,
-                                        "kind": "translation"})
+                                        "name": name.split(" (")[0], "version": 1, "active": activate,
+                                        "kind": "fonts" if fonts else "translation"})
                 self.lang_packs.sort(key=lambda p: p["slot"])
             elif target:
                 for L in self.languages:
                     L["installed"] = L is target
             self.lang = None
-            self.LanguageProgress("done", -1, name)  # success → installed
+            if not activate:
+                detail = f"{name} added ({'characters only; ' if fonts else ''}the watch's language is unchanged)"
+            elif fonts:
+                detail = (f"{name} (this watch holds one language pack: it replaced it, and the watch's language is "
+                          "English with its characters)")
+            else:
+                detail = name
+            self.LanguageProgress("done", -1, detail)  # success → installed (or added)
             return False
         return True
 
-    def _start_lang_push(self, name, target):
-        self.lang = {"polls": 0, "name": name, "target": target}
+    def _start_lang_push(self, name, target, activate=True):
+        self.lang = {"polls": 0, "name": name, "target": target, "activate": activate}
         GLib.timeout_add(700, self._lang_tick)  # ~match the firmware push cadence
 
 
