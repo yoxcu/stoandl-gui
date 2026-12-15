@@ -641,6 +641,10 @@ class MockStoandl(dbus.service.Object):
             {"id": "activityInsightsStyle", "type": "enum", "current": "Standard", "default": "Standard",
              "allowed": "Standard|Playful", "flags": "", "name": "Insights Style",
              "description": "Wording of sleep insights for nights outside 7 to 9 hours", "minFw": FW_AFTER_4_47},
+            # A number row until the daemon lists minute-of-day prefs as `time` for it too (20:30 = 1230).
+            {"id": "activitySummaryMinute", "type": "number", "current": "1230", "default": "1230",
+             "allowed": "0..1439", "flags": "", "name": "Daily Activity Summary Time",
+             "description": "When the watch adds the day's activity summary to the timeline", "minFw": FW_AFTER_4_47},
             # --- Quiet Time hours (schedule), last like the daemon's enumeratePrefs() order ---
             {"id": "dndWeekdaySchedule", "type": "schedule", "current": "00:00-06:00",
              "default": "00:00-06:00", "allowed": "HH:MM-HH:MM", "flags": "",
