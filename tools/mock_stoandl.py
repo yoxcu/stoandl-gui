@@ -249,7 +249,7 @@ QL_ALLOWED = "off|Quiet Time|Backlight|Motion Backlight|Airplane Mode|Toggle Tou
 # The firmware the connected watch runs for the daemon's firmware gates (one knob): MOCK_FW=v4.41.2 etc. decides
 # the watch prefs, the Health profile (SpO2, the 5-minute interval) and the language-pack slots. The fixtures of
 # other flows keep their own versions: ListWatches and the firmware update walk 4.4.2 -> 4.4.3, the heartbeat record
-# is a v4.47.3 one (its layout is that release's).
+# is a v4.48.3 one (its layout is that release's).
 def _fw_tuple(tag):
     parts = [int(x) for x in re.findall(r"\d+", tag.split("-", 1)[0])[:3]]
     return tuple(parts + [0] * (3 - len(parts)))
@@ -936,10 +936,11 @@ class MockStoandl(dbus.service.Object):
         return str(int(d)) if d == int(d) else f"{d:.2f}"
 
     def _heartbeat_metrics(self):
-        # The whole record of a fw >= 4.46 watch (569 B / v3, unchanged through 4.47.3): its 102 metrics
+        # The whole record of a fw >= 4.48 watch (573 B / v3, unchanged through 4.48.3): its 103 metrics
         # in wire order (analytics.def declaration order, the daemon's HeartbeatLayouts.METRICS), so
         # every group the Heartbeat page can meet appears — including v3's unexpected_/i2c_/drv_.
-        # 4.45 dropped sifli_ipc_not_idle_count and 4.46 task_cpu_pulse_pct, so neither is here.
+        # 4.45 dropped sifli_ipc_not_idle_count and 4.46 task_cpu_pulse_pct, so neither is here;
+        # 4.48 inserted ram_used_ms behind flash_spi_erase_bytes.
         # Built the way HeartbeatMetrics() formats them: `value` = raw / scale through fmtNum (so
         # 3919/1000 is "3.92", not "3.919"), `raw` the undivided wire integer, `text` only for strings.
         def num(name, raw, scale=1):
@@ -953,7 +954,7 @@ class MockStoandl(dbus.service.Object):
             num("stack_free_kernel_main_bytes", 1840), num("stack_free_kernel_background_bytes", 1112),
             num("stack_free_newtimers_bytes", 604), num("stack_free_app_syscall_bytes", 1432),
             num("stack_free_worker_syscall_bytes", 1500), num("utc_offset_s", 7200),
-            txt("fw_version", "v4.47.3"), num("last_reboot_reason", 0), num("uptime_s", 268400),
+            txt("fw_version", "v4.48.3"), num("last_reboot_reason", 0), num("uptime_s", 268400),
             num("battery_soc_pct", 7250, 100), num("battery_soc_pct_drop", 120, 100),
             num("battery_voltage", 3919, 1000), num("battery_voltage_delta", -12, 1000),
             num("battery_tte_s", 828000), num("battery_charge_time_ms", 0),
@@ -979,7 +980,8 @@ class MockStoandl(dbus.service.Object):
             txt("watchface_name", "Tezel"), txt("watchface_uuid", "c91b77a0-1e2f-4c3d-9a5b-6d7e8f901234"),
             num("watchface_crash_count", 0), num("watchface_crash_revert_count", 0),
             num("pfs_space_free_kb", 1284), num("flash_spi_write_bytes", 98304),
-            num("flash_spi_erase_bytes", 65536), num("ble_adv_short_intvl_time_ms", 0),
+            num("flash_spi_erase_bytes", 65536), num("ram_used_ms", 2400),
+            num("ble_adv_short_intvl_time_ms", 0),
             num("ble_adv_long_intvl_time_ms", 0), num("ble_conn_itvl_min_time_ms", 60000),
             num("ble_conn_itvl_mid_time_ms", 240000), num("ble_conn_itvl_max_time_ms", 3100000),
             num("ble_disconnect_conn_spvn_tmo_count", 3), num("ble_disconnect_rem_user_term_count", 1),
@@ -1013,11 +1015,10 @@ class MockStoandl(dbus.service.Object):
         ts = now - (now % 3600)
         build = "1a1f6be63bcc7823adfc00ea9d05012478e6ad44"
         if os.environ.get("MOCK_HB_UNKNOWN") == "1":
-            # A layout stoandl hasn't verified yet: PebbleOS main after 4.47.3 (ram_used_ms inserted),
-            # which no release tag has yet.
-            return "ok:" + rec(ts, ts + 60, 573, 3, build, "v4.47.0-1003-gf83fae35", 0, 0)
+            # A layout stoandl hasn't verified yet (hypothetical: no firmware has sent 577 B / v3).
+            return "ok:" + rec(ts, ts + 60, 577, 3, build, "v4.49.0-12-gf83fae35", 0, 0)
         m = self._heartbeat_metrics()
-        return "ok:" + rec(ts, ts + 60, 569, 3, build, "v4.47.3", 1, len(m))
+        return "ok:" + rec(ts, ts + 60, 573, 3, build, "v4.48.3", 1, len(m))
 
     @dbus.service.method(IFACE, in_signature="s", out_signature="as")
     def HeartbeatMetrics(self, watch):
