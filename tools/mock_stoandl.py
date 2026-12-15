@@ -279,6 +279,9 @@ PREF_BOARDS = {
 # Several language packs on the watch (SupportsMultipleLanguagePacks, PebbleOS 4.42): MOCK_LANG=multi|single,
 # multi by default from MOCK_FW 4.42. libpebble3's MAX_LANGUAGE_PACKS.
 MOCK_LANG = os.environ.get("MOCK_LANG") or ("multi" if MOCK_FW_T >= _fw_tuple(QUIET_SLOTS_FW) else "single")
+# The Send Text app: unset leaves chat.enabled off (its favourites still editable), 1 = on with a modem ready,
+# nomodem = on without a modem that can send.
+MOCK_CHAT = os.environ.get("MOCK_CHAT", "")
 MAX_LANGUAGE_PACKS = 4
 QUIET_SLOT_ALLOWED = "none|[off ]<every day|weekdays|weekends|Mon,Tue,…> HH:MM-HH:MM"
 QUIET_SLOT_RE = re.compile(r"^(?:(off)\s+)?(.+?)\s+(\S+\s*-\s*\S+)$", re.IGNORECASE)
@@ -752,6 +755,16 @@ class MockStoandl(dbus.service.Object):
         self.filters = [
             {"pattern": "(?i)verification code", "action": "allow"},
             {"pattern": "Slack: .* is typing", "action": "block"},
+        ]
+        # The watch's Send Text app: its favourites (ListChatFavourites & co.) and chat.enabled as the daemon
+        # started with it (restart-scoped; Restart picks up a change). MOCK_CHAT=1 starts with it on and a modem
+        # ready, MOCK_CHAT=nomodem on without one.
+        if MOCK_CHAT in ("1", "nomodem"):
+            self.config["chat.enabled"] = "true"
+        self.chat_started = self.config.get("chat.enabled") == "true"
+        self.chat_favourites = [
+            {"id": "6f1c2a40-0000-4000-8000-000000000001", "name": "Alice", "number": "+49 170 1234567"},
+            {"id": "6f1c2a40-0000-4000-8000-000000000002", "name": "Bob", "number": "0170 7654321"},
         ]
         # Developer connection (StartDevConnection / Stop / Status).
         self.dev_active = False
@@ -2153,6 +2166,60 @@ class MockStoandl(dbus.service.Object):
             return f"notfound:no filter matching '{pattern}'"
         return "ok:filter removed"
 
+    # --- The watch's Send Text app (chat.enabled) ----------------------------
+    @dbus.service.method(IFACE, in_signature="", out_signature="as")
+    def ListChatFavourites(self):
+        return [rec(f["id"], f["name"], f["number"]) for f in self.chat_favourites]
+
+    @dbus.service.method(IFACE, in_signature="ss", out_signature="s")
+    def AddChatFavourite(self, name, number):
+        number = number.strip()
+        if not re.fullmatch(r"\+?[0-9 ()./-]*[0-9][0-9 ()./-]*", number):
+            return f"error:not a phone number: '{number}'"
+        if "\t" in name or "\n" in name:
+            return "error:the name can't hold a tab or line break"
+        label = name.strip() or number
+        self.chat_favourites.append({"id": str(uuid.uuid4()), "name": label, "number": number})
+        return f"ok:Added {label}"
+
+    @dbus.service.method(IFACE, in_signature="s", out_signature="s")
+    def RemoveChatFavourite(self, fav_id):
+        f = next((f for f in self.chat_favourites if f["id"] == fav_id), None)
+        if f is None:
+            return f"notfound:no favourite {fav_id}"
+        self.chat_favourites.remove(f)
+        return f"ok:Removed {f['name']}"
+
+    @dbus.service.method(IFACE, in_signature="si", out_signature="s")
+    def MoveChatFavourite(self, fav_id, position):
+        f = next((f for f in self.chat_favourites if f["id"] == fav_id), None)
+        if f is None:
+            return f"notfound:no favourite {fav_id}"
+        self.chat_favourites.remove(f)
+        position = max(0, min(int(position), len(self.chat_favourites)))
+        self.chat_favourites.insert(position, f)
+        return f"ok:Moved {f['name']} to {position + 1}"
+
+    def _chat_status(self):
+        if not self.chat_started:
+            return "off:chat.enabled is off"
+        if MOCK_CHAT == "nomodem":
+            return "unsupported:no enabled modem that can send SMS"
+        return "ready:"
+
+    @dbus.service.method(IFACE, in_signature="", out_signature="s")
+    def ChatStatus(self):
+        return self._chat_status()
+
+    @dbus.service.method(IFACE, in_signature="ss", out_signature="s")
+    def SendChat(self, number, text):
+        status = self._chat_status()
+        if not status.startswith("ready:"):
+            return "notready:" + status.split(":", 1)[1]
+        if not text.strip():
+            return "error:nothing to send"
+        return "ok:Sent"
+
     # --- Health (HOOK #8) --------------------------------------------------
     # Per-day data is generated deterministically from each date's ordinal so day/week/month all work.
     # A day is "absent" (no data at all) on ~1/11 ordinals — exercises gaps + the empty states.
@@ -2459,6 +2526,8 @@ class MockStoandl(dbus.service.Object):
         if self.pairing is not None and self.pairing.get("phase") != "result":
             return "busy:a pairing window is open"
         bus = self.connection
+        # What only a restart applies (chat.enabled) takes effect now.
+        self.chat_started = self.config.get("chat.enabled") == "true"
         GLib.timeout_add(300, lambda: bus.release_name(BUS_NAME) and False)
         GLib.timeout_add(1800, lambda: bus.request_name(BUS_NAME) and False)
         return "ok:restarting stoandl.service"

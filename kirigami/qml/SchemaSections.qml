@@ -63,7 +63,8 @@ ColumnLayout {
 
     // What follows a key on this page. A card (its own header and FormCard) goes under the section that
     // holds its key; an anchor row goes into that section's FormCard, right after the key's row.
-    readonly property var cardAnchors: ({ "voice.local_model": "stt", "tts.local_voice": "tts", "weather.place_search": "weather" })
+    readonly property var cardAnchors: ({ "voice.local_model": "stt", "tts.local_voice": "tts", "weather.place_search": "weather",
+                                          "chat.enabled": "chat" })
     readonly property var rowAnchors: ({
         "notification.app_name": { type: "@preview" },
         "calendar.discover": { type: "@link", target: "calendars", text: "Accounts and feeds",
@@ -275,7 +276,7 @@ ColumnLayout {
     // them or repeats their D-Bus calls; a shape change parks them first, so they are never children of a
     // delegate being destroyed.
     function cardFor(kind) {
-        return kind === "stt" ? sttCard : kind === "tts" ? ttsCard : weatherCard;
+        return kind === "stt" ? sttCard : kind === "tts" ? ttsCard : kind === "chat" ? chatCard : weatherCard;
     }
     function placeCards(section) {
         section.modelData.rows.forEach(function (r) {
@@ -287,6 +288,7 @@ ColumnLayout {
         sttCard.parent = cardPark;
         ttsCard.parent = cardPark;
         weatherCard.parent = cardPark;
+        chatCard.parent = cardPark;
     }
 
     // Smoke hook (SchemaSettingsPage drives it): the anchors and cards in place, the help of the first
@@ -294,7 +296,7 @@ ColumnLayout {
     // unchanged; on the Weather page a read-only city search.
     function smokeExercise() {
         var placed = [];
-        [["stt", sttCard], ["tts", ttsCard], ["weather", weatherCard]].forEach(function (c) {
+        [["stt", sttCard], ["tts", ttsCard], ["weather", weatherCard], ["chat", chatCard]].forEach(function (c) {
             if (c[1].active) placed.push(c[0] + "=" + (c[1].parent !== cardPark ? "placed" : "parked"));
         });
         var anchorKeys = [];
@@ -356,6 +358,8 @@ ColumnLayout {
         }
         if (ttsCard.item && typeof ttsCard.item.smokeExercise === "function")
             ttsCard.item.smokeExercise();
+        if (chatCard.item)
+            chatCard.item.smokeExercise();
         // The links open their pages (and run their own hooks once they are loaded).
         anchorKeys.filter(function (k) { return k.indexOf("@link") > 0; }).forEach(function (k) {
             var link = StableRows.findRow(page, "key", k);
@@ -694,6 +698,15 @@ ColumnLayout {
                 searchOn: page.cfgValues["weather.place_search"] === "true"
                 onChanged: page.reloadValues()
             }
+        }
+
+        // The Send Text app's favourites and whether it can send, under chat.enabled's section.
+        Loader {
+            id: chatCard
+            Layout.fillWidth: true
+            asynchronous: page.focusKey === ""
+            active: page.cfgFields["chat.enabled"] !== undefined
+            sourceComponent: ChatCard {}
         }
     }
 

@@ -2209,6 +2209,38 @@ QVariantMap StoandlClient::notifRemoveFilter(const QString &pattern)
     return statusMap(callStatus(QStringLiteral("NotifRemoveFilter"), {pattern}));
 }
 
+namespace {
+QVariant chatFavouriteRows(const QVariantList &records)
+{
+    // Record: id \t name \t number, in the watch's order.
+    QVariantList rows;
+    for (const QVariant &v : records) {
+        const QStringList f = v.toStringList();
+        QVariantMap m;
+        m[QStringLiteral("id")]     = f.value(0);
+        m[QStringLiteral("name")]   = f.value(1);
+        m[QStringLiteral("number")] = f.value(2);
+        rows.append(m);
+    }
+    return rows;
+}
+} // namespace
+
+QVariantList StoandlClient::chatFavourites() { return read(QStringLiteral("chatFavourites")).toList(); }
+QVariantMap StoandlClient::chatStatus()      { return read(QStringLiteral("chatStatus")).toMap(); }
+QVariantMap StoandlClient::addChatFavourite(const QString &name, const QString &number)
+{
+    return statusMap(callStatus(QStringLiteral("AddChatFavourite"), {name, number}));
+}
+QVariantMap StoandlClient::removeChatFavourite(const QString &id)
+{
+    return statusMap(callStatus(QStringLiteral("RemoveChatFavourite"), {id}));
+}
+QVariantMap StoandlClient::moveChatFavourite(const QString &id, int position)
+{
+    return statusMap(callStatus(QStringLiteral("MoveChatFavourite"), {id, position}));
+}
+
 // --- Health (read-only graphs, HOOK #8) ------------------------------------
 
 namespace {
@@ -3060,6 +3092,8 @@ const ReadSpec *readSpec(const QString &name)
         { QStringLiteral("getConfig"),        { "GetConfig",         nullptr,  "",   configValues,     nullptr } },
         { QStringLiteral("notifList"),        { "NotifList",         nullptr,  "",   notifRows,        nullptr } },
         { QStringLiteral("notifListFilters"), { "NotifListFilters",  nullptr,  "",   notifFilterRows,  nullptr } },
+        { QStringLiteral("chatFavourites"),   { "ListChatFavourites", nullptr, "",   chatFavouriteRows, nullptr } },
+        { QStringLiteral("chatStatus"),       { "ChatStatus",        nullptr,  "",   nullptr,          statusVariant } },
         { QStringLiteral("healthSummary"),    { "GetHealthSummary",  nullptr,  "si", nullptr,          healthSummaryMap } },
         { QStringLiteral("stepsBars"),        { "GetHealthSeries",   "steps",  "si", stepsBarRows,     nullptr } },
         { QStringLiteral("sleepTimeline"),    { "GetHealthSeries",   "sleep",  "si", sleepTimelineRows, nullptr } },

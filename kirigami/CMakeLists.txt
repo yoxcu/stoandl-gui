@@ -100,6 +100,7 @@ qt_add_qml_module(stoandl-gui
         qml/SaveFileDialog.qml
         qml/VoiceModelsCard.qml
         qml/WeatherSearchCard.qml
+        qml/ChatCard.qml
         qml/HealthProfileSettingsPage.qml
         qml/BackupSettingsPage.qml
         qml/DebugSettingsPage.qml

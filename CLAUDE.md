@@ -163,7 +163,9 @@ in its subtitle, and setting one shows `RestartMessage` ("Restart stoandl to app
 `Restart()`, which goes through the daemon's own service manager, so it works from the Flatpak). Cards
 and links are anchored to a **key**, not a section title: `VoiceModelsCard { kind: "stt" }` under the
 section holding `voice.local_model`, `{ kind: "tts" }` (with Test voice → `Speak`) under
-`tts.local_voice`'s, `WeatherSearchCard` under `weather.place_search`'s; inside the section, right after
+`tts.local_voice`'s, `WeatherSearchCard` under `weather.place_search`'s, `ChatCard` (the Send Text favourites:
+add, move up/down, remove with Undo, and `ChatStatus` as its first line; re-read when the daemon comes back, since
+`chat.enabled` applies after a restart) under `chat.enabled`'s; inside the section, right after
 the key's row, the `WatchCardPreview` after `notification.app_name`, an "Accounts and feeds" link
 (`CalendarsSettingsPage`) after `calendar.discover` and a "Health profile" link
 (`HealthProfileSettingsPage`) after `health.sync`. Every `ConfigChanged` re-reads the page (200 ms
@@ -348,6 +350,8 @@ logs where its cards and anchors sit and which rows are locked and why, opens a 
 (`stoandl-smoke: locked <key> help enabled=true shown=true`), opens its first row's help as
 a long press does (`stoandl-smoke: help <key> shown=true · <text>`), long-presses its first combo row
 (help, no picker) and then does the picker round trip on it, runs a read-only city search on Weather,
+adds, moves to the top and removes a Send Text favourite on Notifications (`stoandl-smoke: chat add ok · top after
+move 'Smoke' · count 2→2`; `MOCK_CHAT=1|nomodem` turns `chat.enabled` on with or without a modem),
 speaks the test sentence and stops it on Voice (`stoandl-smoke: tts …`), and follows its links
 (Accounts and feeds, Health profile, whose hook does a Units picker round trip and, mock only, sets *Born in* and logs Age, Max HR and the zones that follow). `DebugSettingsPage`
 runs the Developer keys' hook and pushes `HeartbeatPage`, which filters; `AboutSettingsPage` logs its

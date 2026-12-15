@@ -323,6 +323,12 @@ public:
     Q_INVOKABLE QVariantList notifListFilters();         // -> [{pattern,action}]
     Q_INVOKABLE QVariantMap  notifAddFilter(const QString &pattern, const QString &action);
     Q_INVOKABLE QVariantMap  notifRemoveFilter(const QString &pattern);
+    // The watch's Send Text app (chat.enabled): its favourites in the watch's order and whether it can send.
+    Q_INVOKABLE QVariantList chatFavourites();           // ListChatFavourites() -> [{id,name,number}]
+    Q_INVOKABLE QVariantMap  chatStatus();               // ChatStatus() -> {kind: off|ready|unsupported|needs-permission|notready, tail}
+    Q_INVOKABLE QVariantMap  addChatFavourite(const QString &name, const QString &number);  // AddChatFavourite(s,s)
+    Q_INVOKABLE QVariantMap  removeChatFavourite(const QString &id);                       // RemoveChatFavourite(s)
+    Q_INVOKABLE QVariantMap  moveChatFavourite(const QString &id, int position);          // MoveChatFavourite(s,i)
 
     // --- typed wrappers: Health screen (read-only) — HOOK #8 ---------------
     // Period-aware (periodType ∈ "day"|"week"|"month", offset = periods back, 0 = current).
