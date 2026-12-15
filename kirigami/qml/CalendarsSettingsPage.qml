@@ -8,7 +8,7 @@ import org.stoandl.gui
 
 // Calendars: the editable calendar *sources* (CalDAV accounts, iCal feed URLs, local .ics files) with
 // their synced calendars grouped underneath their account. A CalDAV account fans out to many calendars
-// (each toggleable); an iCal feed / .ics path is a single calendar. Passwords are write-only — the
+// (each toggleable, and an enabled one has its pins' icon); an iCal feed / .ics path is a single calendar. Passwords are write-only — the
 // daemon stores them in the system keyring (or a local 0600 file) and never returns them, so the edit
 // form's password field is blank ("leave blank to keep"). Whether local calendars are found on their own
 // (calendar.discover) is a stoandl.conf key, on Settings → Calendar, which links here.
@@ -18,7 +18,9 @@ Kirigami.ScrollablePage {
     title: "Accounts and feeds"
 
     property var sources: []      // [{id,type,url,username,label,lastError,lastSync}]  (from ListCalendarSources)
-    property var calendars: []    // [{id,name,enabled,accountId}]   (from ListCalendars)
+    property var calendars: []    // [{id,name,enabled,accountId,icon}]   (from ListCalendars)
+    // The pin icons on offer: NotifStyleChoices' icon rows (the per-app icons), after the calendar icon.
+    property var iconOptions: [{ text: "Default", value: "default" }]
 
     function toast(msg) { applicationWindow().showPassiveNotification(msg); }
 
@@ -74,10 +76,33 @@ Kirigami.ScrollablePage {
 
     function reload() {
         if (!StoandlClient.daemonUp) { page.sources = []; page.calendars = []; page.refreshing = false; return; }
-        StoandlClient.fetch(page, [["listCalendarSources"], ["listCalendars"]], function (r) {
+        StoandlClient.fetch(page, [["listCalendarSources"], ["listCalendars"], ["notifStyleChoices"]], function (r) {
             page.sources = r[0];
             page.calendars = r[1];
+            page.iconOptions = [{ text: "Default", value: "default" }].concat((r[2] && r[2].icons) || []);
             page.refreshing = false;
+        });
+    }
+
+    // A calendar's pin icon by its label; one set elsewhere (the CLI takes any icon) by its name.
+    function iconText(icon) {
+        if (!icon) return page.iconOptions[0].text;
+        for (var i = 0; i < page.iconOptions.length; ++i)
+            if (page.iconOptions[i].value.toLowerCase() === icon.toLowerCase()) return page.iconOptions[i].text;
+        return icon;
+    }
+    function iconIndex(icon) {
+        for (var i = 1; i < page.iconOptions.length; ++i)
+            if (icon && page.iconOptions[i].value.toLowerCase() === icon.toLowerCase()) return i;
+        return icon ? -1 : 0;
+    }
+    function pickIcon(cal) {
+        pickerLoader.active = true;
+        pickerLoader.item.choose("Pin icon · " + cal.name, page.iconOptions.map(function (o) { return o.text; }),
+                                 page.iconIndex(cal.icon), function (i) {
+            var r = StoandlClient.setCalendarIcon(cal.id, page.iconOptions[i].value);
+            page.toast(r.ok ? cal.name + ": " + page.iconOptions[i].text + " icon" : "Pin icon: " + (r.tail || r.kind));
+            StoandlClient.refreshCalendars();
         });
     }
 
@@ -134,11 +159,24 @@ Kirigami.ScrollablePage {
 
     Component.onCompleted: page.reload()
 
-    // Smoke hook (Settings → Calendar's link runs it): each source's line on how its last read went.
+    // Smoke hook (Settings → Calendar's link runs it): each source's line on how its last read went, each
+    // enabled calendar's pin icon, and the icon picker of one that has its own, picking the calendar icon.
     function smokeExercise() {
         console.log("stoandl-smoke: calendar sources " + page.sources.map(function (src) {
             return src.label + "=" + (src.lastError !== "" ? src.lastError : src.lastSync > 0 ? "synced " + page.ago(src.lastSync) : "-");
         }).join(", "));
+        var enabled = page.calendars.filter(function (c) { return c.enabled; });
+        console.log("stoandl-smoke: calendar pin icons " + enabled.map(function (c) {
+            return c.name + "=" + page.iconText(c.icon);
+        }).join(", ") + " · " + page.iconOptions.length + " options");
+        var own = enabled.filter(function (c) { return c.icon !== ""; })[0];
+        if (!own) return;
+        page.pickIcon(own);
+        var pk = pickerLoader.item;
+        console.log("stoandl-smoke: pin icon picker '" + pk.title + "' checked '" + pk.options[pk.currentIndex] + "'");
+        pk.pick(0);
+        console.log("stoandl-smoke: " + own.name + " pin icon now '" + StoandlClient.listCalendars().filter(function (c) {
+            return c.id === own.id; })[0].icon + "'");
     }
 
     actions: [
@@ -260,11 +298,26 @@ Kirigami.ScrollablePage {
 
                 Repeater {
                     model: groupCard.modelData.calendars
-                    delegate: FormCard.FormSwitchDelegate {
+                    delegate: ColumnLayout {
+                        id: calRow
                         required property var modelData
-                        text: modelData.name
-                        checked: modelData.enabled === true
-                        onToggled: page.toggleCalendar(modelData.id, checked)
+                        Layout.fillWidth: true
+                        spacing: 0
+                        FormCard.FormSwitchDelegate {
+                            Layout.fillWidth: true
+                            text: calRow.modelData.name
+                            checked: calRow.modelData.enabled === true
+                            onToggled: page.toggleCalendar(calRow.modelData.id, checked)
+                        }
+                        // Its pins' icon (libpebble3 keeps it with the calendar), offered while it syncs.
+                        FormOptionRow {
+                            Layout.fillWidth: true
+                            visible: calRow.modelData.enabled === true
+                            text: "Pin icon"
+                            description: "Shown on this calendar's timeline pins"
+                            value: page.iconText(calRow.modelData.icon)
+                            onActivated: page.pickIcon(calRow.modelData)
+                        }
                     }
                 }
 
@@ -378,7 +431,7 @@ Kirigami.ScrollablePage {
         onAccepted: urlField.value = page.localPath(selectedFolder)
     }
 
-    // The type picker, built on first use.
+    // The page's one picker (the source type, a calendar's pin icon), built on first use.
     Loader {
         id: pickerLoader
         active: false

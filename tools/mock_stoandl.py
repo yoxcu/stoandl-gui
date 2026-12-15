@@ -448,7 +448,7 @@ class MockStoandl(dbus.service.Object):
         self._caldav_next = 1  # to mint new caldav tokens deterministically
         self.calendars = [
             {"id": "personal@local", "name": "Personal", "enabled": True,  "accountId": "caldav:ab12cd34"},
-            {"id": "work@corp",      "name": "Work",     "enabled": True,  "accountId": "caldav:ab12cd34"},
+            {"id": "work@corp",      "name": "Work",     "enabled": True,  "accountId": "caldav:ab12cd34", "icon": "mail"},
             {"id": "holidays@public","name": "Holidays", "enabled": False, "accountId": "ical:https://cal.example.com/feed.ics"},
         ]
         # Watch advanced settings (ListWatchPrefs / SetWatchPref). This MIRRORS the real daemon's
@@ -1648,7 +1648,9 @@ class MockStoandl(dbus.service.Object):
 
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def ListCalendars(self):
-        return [rec(c["id"], c["name"], "enabled" if c["enabled"] else "disabled", c.get("accountId", ""))
+        # id \t name \t enabled|disabled \t accountId \t icon (the pins' icon by name, empty = the calendar icon)
+        return [rec(c["id"], c["name"], "enabled" if c["enabled"] else "disabled", c.get("accountId", ""),
+                    c.get("icon", ""))
                 for c in self.calendars]
 
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
@@ -1720,6 +1722,25 @@ class MockStoandl(dbus.service.Object):
             return f"notfound:no calendar matching '{query}'"
         cal["enabled"] = bool(enabled)
         return f"ok:{cal['name']} {'enabled' if enabled else 'disabled'}"
+
+    @dbus.service.method(IFACE, in_signature="ss", out_signature="s")
+    def SetCalendarIcon(self, query, icon):
+        # The daemon takes the NotifStyleChoices icons (any icon with a small version on the watch) or default/none.
+        icon = icon.strip()
+        if icon.lower() in ("default", "none", "clear"):
+            value = ""
+        else:
+            value = next((v for v, _ in self.MOCK_ICONS if v.lower() == icon.lower()), None)
+            if value is None:
+                return f"error:Unknown icon '{icon}' (stoandl notif styles lists them)"
+        cal = next((c for c in self.calendars if c["id"] == query), None)
+        if cal is None:
+            hits = [c for c in self.calendars if query.lower() in c["name"].lower()]
+            cal = hits[0] if len(hits) == 1 else None
+        if cal is None:
+            return f"notfound:no calendar matching '{query}'"
+        cal["icon"] = value
+        return f"ok:{cal['name']}: " + (f"icon {value}" if value else "the calendar icon")
 
     # --- Watch settings (ListWatchPrefs / SetWatchPref) --------------------
     def _watch_pref_text(self, p):

@@ -150,8 +150,9 @@ the KDoc is stale.)*
 | `SyncWeather` | `() → s` | Fetch weather now and push to the watch. `error:` if weather isn't enabled. | `weather` |
 | `SyncCalendar` | `() → s` | Re-read calendar sources → update timeline pins. `error:` if calendar isn't enabled. | `calendar sync` |
 | `SyncHealth` | `() → s` | Request fresh health/activity data from the watch and re-project the export. | `health sync` |
-| `ListCalendars` | `() → as` | Synced calendars: `id \t name \t enabled\|disabled`. | `calendar list` (also bare `calendar`) |
+| `ListCalendars` | `() → as` | Synced calendars: `id \t name \t enabled\|disabled \t accountId \t icon` (`icon`: the pins' TimelineIcon name, empty = the calendar icon). | `calendar list` (also bare `calendar`) |
 | `SetCalendarEnabled` | `(s,b) → s` | Enable/disable a single calendar by id or name substring. | `calendar enable\|disable <id\|name>` |
+| `SetCalendarIcon` | `(s,s) → s` | Set one calendar's pin icon: `(calendar, icon)`, the icon by TimelineIcon name or `system://` code with a small version on the watch, or `default`. | `calendar icon <id\|name> <icon\|default>` |
 
 There is **no** force-sync for music or notifications, and **no** master on/off for any sync
 service over D-Bus (services are enabled by config + daemon restart; see gaps).
@@ -232,7 +233,7 @@ ack — `ok:` means "queued", not "done".
 | `ListWatches` | `name` · `state`(connected/connecting/disconnected) · `battery`(0–100 or empty) |
 | `ListApps` | `uuid` · `type` · `order` · `flags`(⊆ active,sideloaded,config,system) · `title` · `developer` |
 | `ListWatchPrefs` | `id` · `type` · `current` · `default` · `allowed` · `flags` · `name` · `description` |
-| `ListCalendars` | `id` · `name` · `enabled`/`disabled` |
+| `ListCalendars` | `id` · `name` · `enabled`/`disabled` · `accountId` · `icon` |
 | `ListLanguages` | `id` · `isoLocal` · `displayName` · `installed`(yes/no) · `source`(rebble/github) |
 | `NotifList` | `name` · `muteLabel` · `color` · `icon` · `vibe` · `lastNotifiedEpochSeconds` |
 | `ExtList` | `name` · `installed`/`missing` · `enabled`/`disabled` · `running`/`stopped` |

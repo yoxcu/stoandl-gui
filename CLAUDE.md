@@ -184,7 +184,8 @@ form (a manifest field's optional `description`/`help`) use the same rows.
 
 **The other settings pages.** `CalendarsSettingsPage` ("Accounts and feeds": calendar *sources* — CalDAV
 accounts / iCal feeds / .ics — each account's discovered calendars nested under it with per-calendar
-enable toggles, plus an add/edit/delete dialog; the CalDAV **password field is write-only**, blank on
+enable toggles and, under an enabled one, its pin icon (`SetCalendarIcon`, from NotifStyleChoices' icons),
+plus an add/edit/delete dialog; the CalDAV **password field is write-only**, blank on
 edit = keep), **`WatchSettingsPage`** (see WatchPrefs below), **`BackupSettingsPage`** (backup/restore
 CLI) and **`DebugSettingsPage`** ("Diagnostics & developer": the Developer keys, then the support bundle
 (CLI), watch logs, core dump, the heartbeat, recovery, testing and a danger-zone factory reset; since the

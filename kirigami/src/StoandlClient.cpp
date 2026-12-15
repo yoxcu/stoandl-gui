@@ -859,7 +859,8 @@ QVariantMap StoandlClient::setHealthProfile(const QString &key, const QString &v
 namespace {
 QVariant calendarRows(const QVariantList &records)
 {
-    // Record: id \t name \t enabled|disabled \t accountId  (accountId groups calendars under a source)
+    // Record: id \t name \t enabled|disabled \t accountId \t icon  (accountId groups calendars under a source;
+    // icon is the pins' TimelineIcon name, empty for the calendar icon and from a daemon without the column)
     QVariantList rows;
     for (const QVariant &v : records) {
         const QStringList f = v.toStringList();
@@ -868,6 +869,7 @@ QVariant calendarRows(const QVariantList &records)
         m[QStringLiteral("name")]      = f.value(1);
         m[QStringLiteral("enabled")]   = (f.value(2) == QStringLiteral("enabled"));
         m[QStringLiteral("accountId")] = f.value(3);
+        m[QStringLiteral("icon")]      = f.value(4);
         rows.append(m);
     }
     return rows;
@@ -903,6 +905,11 @@ QVariantList StoandlClient::listCalendars()
 QVariantMap StoandlClient::setCalendarEnabled(const QString &id, bool enabled)
 {
     return statusMap(callStatus(QStringLiteral("SetCalendarEnabled"), {id, enabled}));
+}
+
+QVariantMap StoandlClient::setCalendarIcon(const QString &id, const QString &icon)
+{
+    return statusMap(callStatus(QStringLiteral("SetCalendarIcon"), {id, icon}));
 }
 
 void StoandlClient::refreshCalendars()

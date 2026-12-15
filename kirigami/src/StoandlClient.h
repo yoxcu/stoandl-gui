@@ -247,8 +247,9 @@ public:
     Q_INVOKABLE QVariantMap  addWeatherLocation(const QString &name, double lat, double lon); // AddWeatherLocation(s,d,d)
     Q_INVOKABLE QVariantMap  healthProfile();            // GetHealthProfile() -> {key: value, ..., _allowed: {key: [values]}, _state: {key: reason}}
     Q_INVOKABLE QVariantMap  setHealthProfile(const QString &key, const QString &value); // SetHealthProfile(s,s)
-    Q_INVOKABLE QVariantList listCalendars();            // -> [{id,name,enabled,accountId}]
+    Q_INVOKABLE QVariantList listCalendars();            // -> [{id,name,enabled,accountId,icon}]
     Q_INVOKABLE QVariantMap  setCalendarEnabled(const QString &id, bool enabled); // SetCalendarEnabled(s,b)
+    Q_INVOKABLE QVariantMap  setCalendarIcon(const QString &id, const QString &icon); // SetCalendarIcon(s,s)
     Q_INVOKABLE void         refreshCalendars();         // async re-fetch → calendarsChanged (latest wins)
     // Calendar *sources* (CalDAV accounts / iCal feeds / .ics paths) — the Calendars settings screen.
     Q_INVOKABLE QVariantList listCalendarSources();      // -> [{id,type,url,username,label,lastError,lastSync}] (no password)
