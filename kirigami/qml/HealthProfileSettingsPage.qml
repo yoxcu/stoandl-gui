@@ -345,7 +345,7 @@ Kirigami.ScrollablePage {
             FormCard.FormDelegateSeparator {}
             FormTextRow {
                 label: "Resting HR (bpm)"
-                help: "Your heart rate at rest. The heart rate zones below start at 50, 70 and 85 % of the range from it to Max HR, so changing it moves them."
+                help: "Your heart rate at rest, from 30 bpm up to the elevated heart rate (100 bpm by default). The heart rate zones below start at 50, 70 and 85 % of the range from it to Max HR, so changing it moves them."
                 value: page.val("resting_hr")
                 inputMethodHints: Qt.ImhDigitsOnly
                 onEditingFinished: if (value !== page.val("resting_hr")) page.apply("resting_hr", value)

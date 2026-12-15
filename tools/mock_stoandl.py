@@ -2593,8 +2593,9 @@ class MockStoandl(dbus.service.Object):
                 return f"error:Expected a year from {year - 120} to {year - 1}"
             p["birth_year"], p["age"] = str(int(v)), str(year - int(v))
         elif key == "resting_hr":
-            if not v.isdigit():
-                return "error:Expected a number (bpm)"
+            # 30 up to the elevated heart rate (100 in the mock, as in _derive_hr).
+            if not v.isdigit() or not 30 <= int(v) <= 100:
+                return "error:Expected a whole number of bpm from 30 to 100 (the elevated heart rate)"
             p["resting_hr"] = str(int(v))
         elif key == "max_hr":
             if v != p["max_hr"]:
