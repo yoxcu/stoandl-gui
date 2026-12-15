@@ -692,6 +692,8 @@ class MockStoandl(dbus.service.Object):
             {"id": "57be4139287571001a4c582a", "iso": "fr_FR", "name": "Français (French) v38", "installed": False, "source": "rebble"},
             {"id": "57be3f45287571001a4c5827", "iso": "es_ES", "name": "Español (Spanish) v34", "installed": False, "source": "rebble"},
             {"id": "kuro-japanese-regular-v5", "iso": "ja_JP", "name": "日本語 (Japanese) v5",    "installed": False, "source": "github"},
+            # An English font pack (characters only), the one in slot 2 on several-pack firmware.
+            {"id": "57c4b9797071d3001aaa19de", "iso": "en_CN", "name": "简体通知 (SimplifiedChinese) v2", "installed": False, "source": "rebble"},
             {"id": "pebbleos:uk_UA",           "iso": "uk_UA", "name": "Українська (Ukrainian) v1", "installed": False, "source": "pebbleos"},
             {"id": "pebbleos:en_TW",           "iso": "en_TW", "name": "English + 繁體通知 (English + Traditional Chinese notifications) v4",
              "installed": False, "source": "pebbleos"},
@@ -701,7 +703,7 @@ class MockStoandl(dbus.service.Object):
         self.lang_packs = [
             {"slot": 0, "locale": "de_DE", "name": "Deutsch",  "version": 34, "active": True,  "kind": "translation"},
             {"slot": 1, "locale": "fr_FR", "name": "Français", "version": 38, "active": False, "kind": "translation"},
-            {"slot": 2, "locale": "en_CN", "name": "English (China)", "version": 2, "active": False, "kind": "fonts"},
+            {"slot": 2, "locale": "en_CN", "name": "简体通知", "version": 2, "active": False, "kind": "fonts"},
             {"slot": 3, "locale": "ja_JP", "name": "日本語",     "version": 5,  "active": False, "kind": "translation"},
         ] if MOCK_LANG == "multi" else []
         # HOOK #10: daemon config (stoandl.conf) over D-Bus, schema-driven: the daemon's own GetConfigSchema

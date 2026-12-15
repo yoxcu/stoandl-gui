@@ -146,12 +146,15 @@ Kirigami.Dialog {
         return row.slot >= 0 ? (packs.find(function (p) { return p.slot === row.slot; }) || null) : null;
     }
 
-    // A catalog row: a locale already in a slot is switched to, not installed again (the daemon refuses that).
+    // A catalog row: a locale already in a slot is switched to, not installed again (the daemon refuses that),
+    // unless the slot holds an English font pack: characters only, nothing to switch to (UseLanguage refuses it).
     // By its slot: a locale could be in two (a sideload adds one beside it).
     function pickLanguage(row) {
         var onWatch = packFor(row);
         if (onWatch) {
-            if (onWatch.active)
+            if (onWatch.kind !== "translation")
+                dialog.toast(row.displayName + " is on the watch (characters only)");
+            else if (onWatch.active)
                 dialog.toast(onWatch.name + " is the watch's language");
             else
                 dialog.useLanguage(String(onWatch.slot));
@@ -198,7 +201,8 @@ Kirigami.Dialog {
     }
 
     // Smoke (mock only, MOCK_LANG=multi): the slots, a use, the duplicate locale switching, the fifth install
-    // refused, a removal through its confirm, English; each step once the last one's reads are in.
+    // refused, a removal through its confirm, the font pack on the watch picked (not switched to), English; each
+    // step once the last one's reads are in.
     function smokeLanguages() {
         var win = applicationWindow();
         function slots() {
@@ -236,6 +240,10 @@ Kirigami.Dialog {
                     win.smokeWhenIdle(function () {
                         console.log("stoandl-smoke: language removed -> current=" + dialog.currentLang + " [" + slots()
                                     + "] catalog [" + marks() + "]");
+                        var fonts = dialog.languages.find(function (l) { return l.kind === "fonts" && dialog.packFor(l); });
+                        dialog.pickLanguage(fonts);   // on the watch, characters only: a toast, no UseLanguage
+                        console.log("stoandl-smoke: language font pack " + fonts.isoLocal + " picked -> switching="
+                                    + dialog.langSwitching + " current=" + dialog.currentLang);
                         dialog.useLanguage("english");
                         win.smokeWhenIdle(function () {
                             console.log("stoandl-smoke: language english -> current=" + dialog.currentLang + " [" + slots() + "]");
@@ -604,9 +612,10 @@ Kirigami.Dialog {
                             QQC2.Label {
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
-                                text: langRow.onWatch ? ("on the watch · slot " + langRow.onWatch.slot)
+                                text: (langRow.onWatch ? ("on the watch · slot " + langRow.onWatch.slot)
                                     : dialog.slotsFull ? "remove a pack first"
-                                    : (langRow.modelData.isoLocal + " · " + langRow.modelData.source)
+                                    : (langRow.modelData.isoLocal + " · " + langRow.modelData.source))
+                                    + (langRow.modelData.kind === "fonts" ? " · characters only" : "")
                                 font: Kirigami.Theme.smallFont
                                 opacity: 0.7
                             }
