@@ -220,7 +220,7 @@ CONFIG_CHECKS = {
 # lower-cased with '_' for spaces.
 _ENGINE_TOKENS = {"Off": "off", "None": "off", "Local model": "local", "Custom command": "command", "HTTP service": "http"}
 CONFIG_COMBO_TOKENS = {
-    "notification.app_name": {"Small line": "small"},
+    "notification.app_name": {"Small line": "small", "Header / banner": "header"},
     "notification.default_mute": {"Unmuted": "never", "Muted": "always", "Muted on weekdays": "weekdays",
                                   "Muted at weekends": "weekends"},
     "dnd.sync": {"Desktop → watch": "to_watch", "Watch → desktop": "to_host", "Both ways": "both"},
@@ -738,11 +738,11 @@ class MockStoandl(dbus.service.Object):
         }
         self._derive_hr()
         # Notifications (per-app store; master forwarding is config notification.forward). `app_name` is the
-        # per-app notification.app_name override (small|subtitle|off), "" = follows the global setting.
+        # per-app notification.app_name override (small|subtitle|header|off), "" = follows the global setting.
         self.notif_apps = [
             {"name": "Signal",   "mute": "never",  "color": "default", "icon": "default", "vibe": "Double",   "last": 1718900000, "app_name": ""},
             {"name": "Matrix",   "mute": "weekdays", "color": "default", "icon": "default", "vibe": "Standard", "last": 1718901200, "app_name": ""},
-            {"name": "Gmail",    "mute": "never",  "color": "default", "icon": "default", "vibe": "Subtle",   "last": 1718890000, "app_name": "subtitle"},
+            {"name": "Gmail",    "mute": "never",  "color": "default", "icon": "default", "vibe": "Subtle",   "last": 1718890000, "app_name": "header"},
             {"name": "Phone",    "mute": "never",  "color": "default", "icon": "default", "vibe": "Long",     "last": 1718880000, "app_name": "off"},
             {"name": "Calendar", "mute": "always", "color": "default", "icon": "calendar","vibe": "Standard", "last": 1718800000, "app_name": ""},
         ]
@@ -2069,8 +2069,8 @@ class MockStoandl(dbus.service.Object):
         p = placement.strip().lower()
         if p in ("", "default", "none", "clear"):
             p = ""
-        elif p not in ("small", "subtitle", "off"):
-            return f"error:Unknown app-name placement '{placement}' (use small|subtitle|off|default)"
+        elif p not in ("small", "subtitle", "header", "off"):
+            return f"error:Unknown app-name placement '{placement}' (use small|subtitle|header|off|default)"
         a = self._resolve_notif(query)
         if a is None:
             return f"notfound:no app matching '{query}'"

@@ -2040,7 +2040,7 @@ namespace {
 QVariant notifRows(const QVariantList &records)
 {
     // Record: name \t muteLabel \t color \t icon \t vibe \t lastNotifiedEpochSeconds \t appNamePlacement \t images
-    // (the app's notification.app_name override, small|subtitle|off; empty = follows the global setting;
+    // (the app's notification.app_name override, small|subtitle|header|off; empty = follows the global setting;
     // images is `off` when the app's pictures are off, empty = follows notification.images).
     QVariantList rows;
     for (const QVariant &v : records) {

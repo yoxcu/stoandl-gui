@@ -4,11 +4,14 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 
 // A mock-up of the watch's notification card, for choosing where an app's name goes (notification.app_name
-// or an app's override). PebbleOS draws a fixed order — a banner in the app's colour with its icon, then
-// Title (bold), Subtitle (the largest bold font), LocationName (a small regular line), Body and a relative
-// time — and the host can't change fonts or order, so a placement only decides which line, if any, carries
-// the app name. The card is white with black text in either theme, like the watch's screen: those colours
-// (and the banner's) depict the watch, not the app's chrome — the exception to "theme colours only".
+// or an app's override). PebbleOS draws a fixed order — a banner in the app's colour with its icon, then an
+// AppName header (a small regular line), Title (bold), Subtitle (the largest bold font), LocationName (a small
+// regular line), Body and a relative time — and the host can't change fonts or order, so a placement only
+// decides which line, if any, carries the app name. The header is drawn as that line, as on every watch up to
+// PebbleOS 4.47; a Pebble Time 2 from 4.48 shows it in the banner instead, next to the icon (and a messaging or
+// email app not at all), which this card doesn't draw. The card is white with black text in either theme, like
+// the watch's screen: those colours (and the banner's) depict the watch, not the app's chrome — the exception
+// to "theme colours only".
 Rectangle {
     id: card
 
@@ -17,6 +20,7 @@ Rectangle {
     readonly property var placements: [
         { text: "Small line", value: "small" },
         { text: "Subtitle",   value: "subtitle" },
+        { text: "Header / banner", value: "header" },
         { text: "Off",        value: "off" }
     ]
     // The token for a label or token (case-insensitive), "" for neither.
@@ -30,7 +34,7 @@ Rectangle {
     }
 
     property string appName: ""
-    // small | subtitle | off, already resolved (an app on "Default" passes the global placement).
+    // small | subtitle | header | off, already resolved (an app on "Default" passes the global placement).
     property string placement: "small"
     // The banner colour as a hex; "" = the watch's default, Pebble "Folly".
     property string accent: ""
@@ -45,7 +49,10 @@ Rectangle {
         var name = card.appName.trim();
         if (name.toLowerCase() === card.title.trim().toLowerCase())
             name = "";
-        var out = [{ slot: "title", text: card.title }];
+        var out = [];
+        if (name !== "" && card.placement === "header")
+            out.push({ slot: "header", text: name });
+        out.push({ slot: "title", text: card.title });
         if (name !== "" && (card.placement === "subtitle" || card.placement === "small"))
             out.push({ slot: card.placement, text: name });
         if (card.body !== "")
@@ -57,13 +64,15 @@ Rectangle {
 
     // Each slot's font as the watch draws it on a Time 2: the Gothic size and weight.
     readonly property var slots: ({
+        header:   { size: 18, bold: false },
         title:    { size: 24, bold: true },
         subtitle: { size: 28, bold: true },
         small:    { size: 18, bold: false },
         body:     { size: 28, bold: false },
         time:     { size: 18, bold: false }
     })
-    // The lines as the smoke harness logs them, top to bottom: "title=Family | small=NeoChat | …".
+    // The lines as the smoke harness logs them, top to bottom: "title=Family | small=NeoChat | …"
+    // ("header=NeoChat | title=Family | …" for the header).
     readonly property string summary: card.lines.map(function (l) { return l.slot + "=" + l.text; }).join(" | ")
     // Pixels per Gothic point: the card stands for the Time 2's 200 px wide screen, and a system font at
     // about 4/5 of Gothic's nominal size (its line height) fits about as many characters on a line.
@@ -81,7 +90,10 @@ Rectangle {
     Accessible.description: card.lines.some(function (l) { return l.slot === "subtitle"; })
                             ? "The app name is the subtitle"
                             : card.lines.some(function (l) { return l.slot === "small"; })
-                              ? "The app name is a small line under the title" : "The app name is not on the card"
+                              ? "The app name is a small line under the title"
+                              : card.lines.some(function (l) { return l.slot === "header"; })
+                                ? "The app name is a small line above the title, or the banner on a Pebble Time 2"
+                                : "The app name is not on the card"
 
     Rectangle {
         id: banner
