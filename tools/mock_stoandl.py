@@ -266,6 +266,16 @@ VIBE_OPTION_FW = {v: "4.38" for v in VIBES_4_38}
 # The Quiet Time schedule slots of PebbleOS 4.42 and the grammar SetWatchPref takes for them
 # (WatchPrefsControl.allowed(), libpebble3's QuietTimeSlot.parse()).
 QUIET_SLOTS_FW = "4.42"
+# The connected watch's board for libpebble3's `boards` gate: MOCK_BOARD=flint (a Pebble 2 Duo) etc. leaves out the
+# rows that board has no use for, as the daemon's notOnBoard(); unset, no board is known and every row is listed.
+MOCK_BOARD = os.environ.get("MOCK_BOARD", "").lower()
+_TOUCH_BOARDS = {"emery", "gabbro"}
+PREF_BOARDS = {
+    "legacyAppRenderMode": _TOUCH_BOARDS, "touchEnabled": _TOUCH_BOARDS, "touchNavMenuEnabled": _TOUCH_BOARDS,
+    "lightTouch": _TOUCH_BOARDS, "dndTouchBacklight": _TOUCH_BOARDS,
+    "lightDynamicMode": {"aplite", "basalt", "chalk", "diorite", "emery", "gabbro"},
+    "themeHighlightColor": {"basalt", "chalk", "emery", "gabbro"},
+}
 # Several language packs on the watch (SupportsMultipleLanguagePacks, PebbleOS 4.42): MOCK_LANG=multi|single,
 # multi by default from MOCK_FW 4.42. libpebble3's MAX_LANGUAGE_PACKS.
 MOCK_LANG = os.environ.get("MOCK_LANG") or ("multi" if MOCK_FW_T >= _fw_tuple(QUIET_SLOTS_FW) else "single")
@@ -1722,6 +1732,12 @@ class MockStoandl(dbus.service.Object):
         fw = p.get("retiredFw")
         return bool(fw) and MOCK_FW_T >= _fw_tuple(fw)
 
+    @staticmethod
+    def _off_board(p):
+        """The daemon's notOnBoard() against MOCK_BOARD: a row that board's firmware has no use for."""
+        boards = PREF_BOARDS.get(p["id"])
+        return bool(MOCK_BOARD) and boards is not None and MOCK_BOARD not in boards
+
     def _offered(self, p):
         """WatchPrefsControl.allowed(): an option newer than MOCK_FW is left out."""
         opts = p["allowed"].split("|")
@@ -1741,7 +1757,7 @@ class MockStoandl(dbus.service.Object):
         # 11 columns; in the daemon's display order (watch-pref-text.tsv's: by section, then as WatchPrefText lists
         # them; an id it doesn't list in "Other"). flags: debug, needsfw, fromweather.
         sun = self._sun_times_from_weather()
-        rows = sorted((p for p in self.prefs if not self._retired(p)),
+        rows = sorted((p for p in self.prefs if not self._retired(p) and not self._off_board(p)),
                       key=lambda p: (WATCH_PREF_SECTIONS.index(self._watch_pref_text(p)[0]),
                                      WATCH_PREF_ORDER.get(p["id"], len(WATCH_PREF_ORDER))))
         return [rec(p["id"], p["type"], p["current"], p["default"], self._offered(p),
@@ -1751,7 +1767,8 @@ class MockStoandl(dbus.service.Object):
 
     @dbus.service.method(IFACE, in_signature="", out_signature="s")
     def ResetWatchPrefs(self):
-        changed = [p for p in self.prefs if p["current"] != p["default"] and not self._retired(p)]
+        changed = [p for p in self.prefs
+                   if p["current"] != p["default"] and not self._retired(p) and not self._off_board(p)]
         for p in changed:
             p["current"] = p["default"]
         return f"ok:Reset {len(changed)} watch settings to their defaults (syncs to the watch on next connect)"
@@ -1818,6 +1835,8 @@ class MockStoandl(dbus.service.Object):
         if self._retired(p):
             return (f"error:Not setting {pref_id}: this watch has Quiet Time schedules (PebbleOS {QUIET_SLOTS_FW} or later); "
                     "use qtSchedule0 to qtSchedule4")
+        if self._off_board(p):
+            return f"error:Not setting {pref_id}: a {MOCK_BOARD} watch has no such setting"
         raw, t = value, value.strip()
         if p["type"] == "bool":
             if t.lower() in ("1", "true", "yes", "on"):

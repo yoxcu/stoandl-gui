@@ -411,7 +411,10 @@ dropped like the daemon's, e.g. no m/s or knots in `unitsWind` below `v4.42.0`, 
 Quiet Time schedules replace the four `dndWeek*` rows, which SetWatchPref then refuses like the daemon; below
 `v4.42.0` the Health profile's SpO2 rows carry `needs PebbleOS 4.42`, so the page locks them, and below
 `v4.39.0` it refuses the 5-minute heart-rate interval. ListWatches and the firmware update keep their 4.4.2 →
-4.4.3 walk, the heartbeat record its v4.48.3 layout), `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`) and
+4.4.3 walk, the heartbeat record its v4.48.3 layout), `MOCK_BOARD=<codename>` (the connected watch's board for
+the watch prefs, e.g. `flint` for a Pebble 2 Duo: the rows that board has no use for, legacy app display, touch,
+dynamic backlight and the accent colour, are left out and SetWatchPref refuses them like the daemon; unset, every
+row), `MOCK_PREF_UNKNOWN=1` (`vibeScoreNotifications` holds `Unknown (21)`) and
 `MOCK_DEV_ERROR=<msg>` (the developer connection's bind fails: StartDevConnection answers `error:<msg>` and
 DevConnectionStatus keeps it, as on the daemon with port 9000 taken) and `MOCK_LANG=multi|single`
 (firmware that keeps several language packs or one; multi by default from `MOCK_FW` `v4.42.0`: four slots in use,

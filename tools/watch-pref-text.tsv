@@ -7,13 +7,13 @@ qlComboUpDown	Quick launch	Choose an app, a system action (Quiet Time, Backlight
 qlSingleClickUp	Quick launch	Choose an app, a system action (Quiet Time, Backlight, Motion Backlight, Airplane Mode, Toggle Touch, Timeline Past, Timeline Future, Clear Notifications) or Off. Actions the connected watch can't run are left out.	
 qlSingleClickDown	Quick launch	Choose an app, a system action (Quiet Time, Backlight, Motion Backlight, Airplane Mode, Toggle Touch, Timeline Past, Timeline Future, Clear Notifications) or Off. Actions the connected watch can't run are left out.	
 lightEnabled	Backlight & display		
-lightPreset	Backlight & display		
+lightPreset	Backlight & display	Before PebbleOS 4.48 a preset picked here is only stored: the watch keeps its own backlight settings (and shows Advanced unless they already match). From 4.48 it applies at once, and a pinned preset resets wrist backlight changes on every connect.	
 lightIntensity	Backlight & display		lightPreset=Advanced
 lightDynamicMode	Backlight & display		lightPreset=Advanced
 lightAmbientSensorEnabled	Backlight & display		lightPreset=Advanced
 lightTimeoutMs	Backlight & display		lightPreset=Advanced
-lightMotion	Backlight & display		
-lightTouch	Backlight & display	Double Tap avoids lighting up by accident.	
+lightMotion	Backlight & display		lightPreset=Advanced
+lightTouch	Backlight & display	Double Tap avoids lighting up by accident.	lightPreset=Advanced
 lightColor	Backlight & display		
 lightColorDayNightEnabled	Backlight & display		
 lightColorNight	Backlight & display		lightColorDayNightEnabled=true
