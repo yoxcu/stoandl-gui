@@ -9,7 +9,9 @@ import org.kde.kirigami as Kirigami
 // regular line), Body and a relative time — and the host can't change fonts or order, so a placement only
 // decides which line, if any, carries the app name. The header is drawn as that line, as on every watch up to
 // PebbleOS 4.47; a Pebble Time 2 from 4.48 shows it in the banner instead, next to the icon (and a messaging or
-// email app not at all), which this card doesn't draw. The card is white with black text in either theme, like
+// email app not at all), which this card doesn't draw. Nor does it follow the daemon's other rule for that watch:
+// a messaging or email app's name under "Subtitle" goes on the small line there, as the watch would make it the
+// card's title, so this card draws the layout of every other watch. The card is white with black text in either theme, like
 // the watch's screen: those colours (and the banner's) depict the watch, not the app's chrome — the exception
 // to "theme colours only".
 Rectangle {
@@ -42,9 +44,10 @@ Rectangle {
     property string body: "Alice: are we still on for tonight?"
     property string time: "now"
 
-    // The daemon's watchFields() (NotificationLayout.kt) for a notification without a subtitle of its own:
-    // the app name goes into the slot `placement` names and is left out when it repeats the title, so no
-    // line shows twice. The only copy of that rule in this front-end.
+    // The daemon's watchFields() (NotificationLayout.kt) for a notification without a subtitle of its own, as it
+    // lays one out for a watch without a banner title (the Time 2's 4.48 rules are left out, see the top): the
+    // app name goes into the slot `placement` names and is left out when it repeats the title, so no line shows
+    // twice. The only copy of that rule in this front-end.
     readonly property var lines: {
         var name = card.appName.trim();
         if (name.toLowerCase() === card.title.trim().toLowerCase())
@@ -88,7 +91,7 @@ Rectangle {
     Accessible.role: Accessible.Graphic
     Accessible.name: "Watch preview: " + card.lines.map(function (l) { return l.text; }).join(", ")
     Accessible.description: card.lines.some(function (l) { return l.slot === "subtitle"; })
-                            ? "The app name is the subtitle"
+                            ? "The app name is the subtitle, or a small line for a messaging or email app on a Pebble Time 2 with PebbleOS 4.48"
                             : card.lines.some(function (l) { return l.slot === "small"; })
                               ? "The app name is a small line under the title"
                               : card.lines.some(function (l) { return l.slot === "header"; })
