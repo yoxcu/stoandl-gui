@@ -17,9 +17,10 @@ import "StableRows.js" as StableRows
 // collapsed, and so does a last group, "Needs newer watch firmware": the prefs the daemon flags `needsfw`
 // (the watch's firmware is too old for them), read-only there. A pref that only matters while another has
 // some value (`requires`) is locked until then (its help still opens) and says so; its (?) holds the
-// daemon's help and the default. One row is no watch pref: Night backlight follows the sun, the stoandl.conf
-// switch weather.backlight_sun_times (written through SetConfig), sits under the night colour as upstream
-// shows it; while it and weather are on, stoandl sets the sunrise and sunset times and their rows are locked.
+// daemon's help and the default. Two rows are no watch pref but stoandl.conf switches (written through SetConfig):
+// Night backlight follows the sun (weather.backlight_sun_times) sits under the night colour as upstream shows it,
+// Follow desktop appearance (appearance.follow_desktop) above Dark Mode. A pref stoandl sets itself (a `from…`
+// flag: the sunrise and sunset times from the forecast, Dark Mode from the desktop) is locked.
 Kirigami.ScrollablePage {
     id: page
     objectName: "watchSettings"
@@ -36,7 +37,7 @@ Kirigami.ScrollablePage {
     //    presets/swatch, the picker's checked index, the row's description, help and whether its
     //    `requires` holds). Entries keep their identity while unchanged (StableRows.reuse), so a re-read
     //    only re-evaluates the rows whose pref moved.
-    // [{id,type,current,currentBool,currentInt,default,allowed[],flags[],debug,needsFw,fromWeather,name,description,section,
+    // [{id,type,current,currentBool,currentInt,default,allowed[],flags[],debug,needsFw,hostOwner,name,description,section,
     //   help,requires[],(min,max,unit,scale)}]
     property var watchPrefs: []
     property var prefShape: []
@@ -86,11 +87,12 @@ Kirigami.ScrollablePage {
             p.enabled = p.needsFw !== true && !held;
             p.subtitle = !held ? p.description
                        : (p.description !== "" ? p.description + " · " : "") + page.usedWhen(p.requires);
-            // A night-backlight time the daemon's weather sync sets (flag fromweather: Night backlight follows
-            // the sun and weather on, a place to forecast, the night colour on, the watch's zone not set by hand).
-            if (p.fromWeather === true && p.enabled) {
+            // A pref stoandl sets itself (the daemon's `from…` flag, one owner per value): a night-backlight time
+            // from the forecast (fromweather), Dark Mode from the desktop's style (fromdesktop). The rows that
+            // only matter for one value of it (darkModeSchedule) lock through their `requires`.
+            if (p.hostOwner && p.enabled) {
                 p.enabled = false;
-                p.subtitle = "Set from the forecast's sunrise and sunset";
+                p.subtitle = page.ownerText(p.hostOwner);
             }
             p.helpText = page.helpText(p);
             var o;
@@ -116,13 +118,16 @@ Kirigami.ScrollablePage {
             if (!buckets[p.section]) { buckets[p.section] = []; order.push(p.section); }
             buckets[p.section].push({ id: p.id, type: p.type });
         }
-        var night = map["lightColorNight"];
-        var auto = page.sunTimesRow(night);
-        if (auto !== null) {
-            map[auto.id] = auto;
-            var rows = night.needsFw === true ? newerFw : buckets[night.section];
-            rows.splice(rows.findIndex(function (r) { return r.id === night.id; }) + 1, 0, { id: auto.id, type: auto.type });
-        }
+        // The stoandl.conf switches, next to the pref they are about (after it, or before it).
+        [[page.sunTimesRow(map["lightColorNight"]), map["lightColorNight"], 1],
+         [page.followDesktopRow(map["darkMode"]), map["darkMode"], 0]].forEach(function (e) {
+            var row = e[0], anchor = e[1];
+            if (row === null)
+                return;
+            map[row.id] = row;
+            var rows = anchor.needsFw === true ? newerFw : buckets[anchor.section];
+            rows.splice(rows.findIndex(function (r) { return r.id === anchor.id; }) + e[2], 0, { id: row.id, type: row.type });
+        });
         var sections = order.map(function (t) {
             return { title: t, advanced: t === "Advanced", needsFw: false, rows: page.collapseSlots(buckets[t], map, "") };
         });
@@ -175,26 +180,52 @@ Kirigami.ScrollablePage {
         }).join(" or ");
     }
 
-    // --- Night backlight follows the sun (weather.backlight_sun_times) ----------
-    // The switch's row under the night colour (null without the night colour or the key), as prefMap holds a
-    // pref. Whether it locks the two times is the daemon's to say (their fromweather flag, applyPrefs).
+    // The locked row's subtitle for a `from…` flag.
+    function ownerText(owner) {
+        return owner === "weather" ? "Set from the forecast's sunrise and sunset"
+             : owner === "desktop" ? "Follows your desktop"
+             : "Set by stoandl";
+    }
+
+    // --- stoandl.conf switches among the prefs -----------------------------------
+    // Each is a row as prefMap holds a pref (type "confswitch", its id the key; null without the pref it sits next
+    // to or the key). Whether it locks a pref is the daemon's to say (the `from…` flag, applyPrefs).
+    function confKey(id) {
+        return id === sunKey.key ? sunKey : id === desktopKey.key ? desktopKey : null;
+    }
+    function confRow(k, anchor) {
+        return { id: k.key, type: "confswitch", name: k.label, currentBool: k.isOn, helpText: k.help,
+                 needsFw: anchor.needsFw === true };
+    }
+    // Night backlight follows the sun (weather.backlight_sun_times), under the night colour; it needs weather.
     function sunTimesRow(night) {
         if (!night || !sunKey.known)
             return null;
-        var row = { id: sunKey.key, type: "sunauto", name: sunKey.label, currentBool: sunKey.isOn,
-                    helpText: sunKey.help, needsFw: night.needsFw === true };
+        var row = page.confRow(sunKey, night);
         row.enabled = night.enabled !== false && weatherKey.isOn;
         row.subtitle = night.needsFw === true || weatherKey.isOn && night.enabled !== false ? sunKey.desc
                      : sunKey.desc + " · " + (weatherKey.isOn ? page.usedWhen(night.requires)
                                                               : "Used when “" + weatherKey.label + "” is on");
         return row;
     }
-    function setSunTimes(on) {
+    // Follow desktop appearance (appearance.follow_desktop), above Dark Mode.
+    function followDesktopRow(dark) {
+        if (!dark || !desktopKey.known)
+            return null;
+        var row = page.confRow(desktopKey, dark);
+        row.enabled = dark.needsFw !== true;
+        row.subtitle = desktopKey.desc;
+        return row;
+    }
+    function setConfSwitch(id, on) {
+        var k = page.confKey(id);
+        if (k === null)
+            return;
         page.editSeq++;
-        var r = sunKey.set(on);
+        var r = k.set(on);
         if (!r.ok)
             page.toast("Setting: " + (r.tail || r.kind));
-        // Whether the times are locked is the daemon's flag, so re-read as applyPref does.
+        // Whether it locks a pref is the daemon's flag, so re-read as applyPref does.
         page.applyPrefs(StoandlClient.listWatchPrefs(), page.appTitles);
     }
 
@@ -280,15 +311,34 @@ Kirigami.ScrollablePage {
                     + " · validator bad='" + StoandlClient.normalizeTime("24:00") + "' good='" + StoandlClient.normalizeTime(" 7:05 ")
                     + "' minutes='" + StoandlClient.normalizeTime("450") + "'");
         if (sunAuto && sunAuto.enabled && sunAuto.currentBool && rise() && StoandlClient.daemonVersion.indexOf("mock") === 0) {
-            page.setSunTimes(false);
+            page.setConfSwitch(sunKey.key, false);
             var unlocked = rise().enabled !== false;
             var was = rise().current;
             page.applyPref("lightColorSunriseMinute", "7:30");
             var set = rise().current;
             page.applyPref("lightColorSunriseMinute", was);
-            page.setSunTimes(true);
+            page.setConfSwitch(sunKey.key, true);
             console.log("stoandl-smoke: sun times off -> sunrise unlocked=" + unlocked + " set '" + set + "' · on -> locked="
                         + (rise().enabled === false));
+        }
+        // Follow desktop appearance: its switch right above Dark Mode; then (mock only) on locks Dark Mode, off
+        // unlocks it again, and its schedule follows Dark Mode's value, never a flag of its own.
+        var follow = page.prefMap["appearance.follow_desktop"];
+        var darkPref = function () { return page.prefMap["darkMode"]; };
+        var darkAt = nightRows.findIndex(function (r) { return r.id === "darkMode"; });
+        console.log("stoandl-smoke: follow desktop " + (follow ? "on=" + follow.currentBool + " enabled=" + follow.enabled : "no switch")
+                    + " · before darkMode: " + (darkAt > 0 ? nightRows[darkAt - 1].id : "none")
+                    + (darkPref() ? " · darkMode locked=" + (darkPref().enabled === false) + " '" + darkPref().subtitle + "'" : ""));
+        if (follow && follow.enabled && darkPref() && StoandlClient.daemonVersion.indexOf("mock") === 0) {
+            var wasOn = follow.currentBool;
+            page.setConfSwitch(desktopKey.key, true);
+            var lockedOn = darkPref().enabled === false && darkPref().hostOwner === "desktop";
+            var subtitleOn = darkPref().subtitle;
+            page.setConfSwitch(desktopKey.key, false);
+            console.log("stoandl-smoke: follow desktop on -> darkMode locked=" + lockedOn + " '" + subtitleOn + "' · off -> locked="
+                        + (darkPref().enabled === false) + " · schedule locked=" + ((page.prefMap["darkModeSchedule"] || {}).enabled === false));
+            if (wasOn)
+                page.setConfSwitch(desktopKey.key, true);
         }
         // An enum the watch holds a code of that the daemon has no option for: no option checked.
         var unknown = Object.keys(page.prefMap).filter(function (id) {
@@ -439,8 +489,9 @@ Kirigami.ScrollablePage {
     Connections {
         target: StoandlClient
         function onDaemonUpChanged() { if (StoandlClient.daemonUp) page.reload(); }
-        // A weather key decides whether the daemon sets the night-backlight times (the fromweather flag).
-        function onConfigChanged(key) { if (key.indexOf("weather.") === 0) page.reload(); }
+        // A weather key decides whether the daemon sets the night-backlight times (the fromweather flag), the
+        // appearance key whether it sets Dark Mode (fromdesktop).
+        function onConfigChanged(key) { if (key.indexOf("weather.") === 0 || key.indexOf("appearance.") === 0) page.reload(); }
         // A pref changed on the wrist (a schedule added on the watch), by another client, or by the sync after a
         // connect. Our own sets poke too; the re-read then patches nothing.
         function onWatchPrefsChanged() { page.reload(); }
@@ -561,7 +612,7 @@ Kirigami.ScrollablePage {
                                            : modelData.type === "number" ? numberPref
                                            : modelData.type === "color" ? colorPref
                                            : modelData.type === "time" ? timePref
-                                           : modelData.type === "sunauto" ? sunPref
+                                           : modelData.type === "confswitch" ? confSwitchPref
                                            : modelData.type === "schedule" ? schedulePref
                                            : modelData.type === "quietslot" ? quietSlotPref
                                            : modelData.type === "quietslotadd" ? addSlotPref
@@ -724,12 +775,12 @@ Kirigami.ScrollablePage {
                                 }
                             }
 
-                            // Night backlight follows the sun: a stoandl.conf switch (weather.backlight_sun_times),
-                            // not a watch pref, so it writes through SetConfig (page.setSunTimes).
+                            // Night backlight follows the sun and Follow desktop appearance: stoandl.conf switches,
+                            // not watch prefs, so they write through SetConfig (page.setConfSwitch).
                             Component {
-                                id: sunPref
+                                id: confSwitchPref
                                 FormSwitchRow {
-                                    id: sunSw
+                                    id: confSw
                                     text: prefLoader.pref.name || ""
                                     description: prefLoader.pref.subtitle || ""
                                     help: prefLoader.pref.helpText || ""
@@ -737,11 +788,11 @@ Kirigami.ScrollablePage {
                                     checked: prefLoader.pref.currentBool === true
                                     Connections {
                                         target: prefLoader
-                                        function onPrefChanged() { sunSw.checked = prefLoader.pref.currentBool === true; }
+                                        function onPrefChanged() { confSw.checked = prefLoader.pref.currentBool === true; }
                                     }
                                     onToggled: {
-                                        page.setSunTimes(sunSw.checked);
-                                        sunSw.checked = prefLoader.pref.currentBool === true;
+                                        page.setConfSwitch(prefLoader.modelData.id, confSw.checked);
+                                        confSw.checked = prefLoader.pref.currentBool === true;
                                     }
                                 }
                             }
@@ -813,6 +864,13 @@ Kirigami.ScrollablePage {
     ConfigKey {
         id: weatherKey
         key: "weather.enabled"
+        onIsOnChanged: page.applyPrefs(page.watchPrefs, page.appTitles)
+    }
+    // The switch above Dark Mode; a change re-renders.
+    ConfigKey {
+        id: desktopKey
+        key: "appearance.follow_desktop"
+        onKnownChanged: page.applyPrefs(page.watchPrefs, page.appTitles)
         onIsOnChanged: page.applyPrefs(page.watchPrefs, page.appTitles)
     }
 

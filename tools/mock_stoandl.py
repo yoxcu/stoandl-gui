@@ -544,7 +544,7 @@ class MockStoandl(dbus.service.Object):
             {"id": "legacyAppRenderMode", "type": "enum", "current": "Scaled (Nearest)", "default": "Scaled (Nearest)",
              "allowed": "Centered|Scaled (Nearest)|Scaled (Bilinear)", "flags": "", "name": "Legacy App Display",
              "description": "", "minFw": FW_4_48},
-            # --- Theme ---
+            # --- Theme --- (darkMode carries `fromdesktop` while appearance.follow_desktop is on)
             {"id": "darkMode", "type": "enum", "current": "Off", "default": "Off",
              "allowed": "Off|On|Schedule", "flags": "", "name": "Dark Mode",
              "description": "", "minFw": FW_4_48},
@@ -1755,14 +1755,17 @@ class MockStoandl(dbus.service.Object):
     @dbus.service.method(IFACE, in_signature="", out_signature="as")
     def ListWatchPrefs(self):
         # 11 columns; in the daemon's display order (watch-pref-text.tsv's: by section, then as WatchPrefText lists
-        # them; an id it doesn't list in "Other"). flags: debug, needsfw, fromweather.
+        # them; an id it doesn't list in "Other"). flags: debug, needsfw, and the host owner's fromweather (the two
+        # night-backlight times) or fromdesktop (darkMode while appearance.follow_desktop is on).
         sun = self._sun_times_from_weather()
+        desktop = self.config.get("appearance.follow_desktop") == "true"
         rows = sorted((p for p in self.prefs if not self._retired(p) and not self._off_board(p)),
                       key=lambda p: (WATCH_PREF_SECTIONS.index(self._watch_pref_text(p)[0]),
                                      WATCH_PREF_ORDER.get(p["id"], len(WATCH_PREF_ORDER))))
         return [rec(p["id"], p["type"], p["current"], p["default"], self._offered(p),
                     ",".join(f for f in (p["flags"], "needsfw" if self._too_old(p.get("minFw")) else "",
-                                         "fromweather" if sun and p["id"] in SUN_TIME_IDS else "") if f),
+                                         "fromweather" if sun and p["id"] in SUN_TIME_IDS else "",
+                                         "fromdesktop" if desktop and p["id"] == "darkMode" else "") if f),
                     p["name"], self._described(p), *self._watch_pref_text(p)) for p in rows]
 
     @dbus.service.method(IFACE, in_signature="", out_signature="s")

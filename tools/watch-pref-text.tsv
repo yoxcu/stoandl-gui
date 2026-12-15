@@ -24,7 +24,7 @@ displayOrientationLeftHanded	Backlight & display
 touchEnabled	Backlight & display		
 touchNavMenuEnabled	Backlight & display		touchEnabled=true
 legacyAppRenderMode	Backlight & display		
-darkMode	Theme		
+darkMode	Theme	With Follow desktop appearance on, stoandl sets this from this device's light/dark style.	
 darkModeSchedule	Theme		darkMode=Schedule
 themeHighlightColor	Theme		
 mask	Notifications & timeline	Which alerts the watch shows and vibrates for. stoandl still sends everything; the watch filters.	
