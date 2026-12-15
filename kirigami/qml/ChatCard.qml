@@ -80,12 +80,19 @@ ColumnLayout {
         card.reloadNow();
     }
 
-    // Smoke hook (SchemaSections): add one, move it to the top, remove it again.
+    // Smoke hook (SchemaSections): add one, move it to the top, remove it again. Only against the mock: on a real
+    // daemon the favourite would reach the watch's contacts.
     function smokeExercise() {
+        if (!StoandlClient.daemonUp || StoandlClient.daemonVersion.indexOf("mock") !== 0) return;
         var before = StoandlClient.chatFavourites().length;
         var r = StoandlClient.addChatFavourite("Smoke", "+49 30 1234567");
-        var list = StoandlClient.chatFavourites();
-        var added = list[list.length - 1];
+        var added = r.ok ? StoandlClient.chatFavourites().filter(function (f) {
+            return f.name === "Smoke" && f.number === "+49 30 1234567";
+        }).pop() : null;
+        if (!added) {
+            console.log("stoandl-smoke: chat add " + r.kind + " · the favourite isn't listed");
+            return;
+        }
         StoandlClient.moveChatFavourite(added.id, 0);
         var top = StoandlClient.chatFavourites()[0].name;
         StoandlClient.removeChatFavourite(added.id);
